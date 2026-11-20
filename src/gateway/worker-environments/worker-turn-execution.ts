@@ -3,8 +3,18 @@ import { SKILL_RESOURCE_PROTOCOL_FEATURE } from "../../../packages/gateway-proto
 import { WORKER_LOCAL_INFERENCE_PROTOCOL_FEATURE } from "../../../packages/gateway-protocol/src/schema/worker-admission.js";
 import { WORKER_TURN_ADMISSION_PROTOCOL_FEATURE } from "../../../packages/gateway-protocol/src/schema/worker-turn-admission.js";
 import { readAdmittedRunOperatorAuthority } from "../../agents/admitted-run-context.js";
+//Capri: Gateway MCP servers for worker turns
+import {
+  acquireSessionMcpRuntime,
+  materializeBundleMcpToolsForRun,
+} from "../../agents/agent-bundle-mcp-tools.js";
 import { resolveAgentDir } from "../../agents/agent-scope.js";
 import { createOpenClawCodingToolsInternalAsync } from "../../agents/agent-tools.async.js";
+//Capri: Gateway MCP servers for worker turns
+import type { HookContext } from "../../agents/agent-tools.before-tool-call.types.js";
+import { finalizeAgentTools } from "../../agents/agent-tools.finalize.js";
+import { getBeforeToolCallHookContext } from "../../agents/before-tool-call-metadata.js";
+import { applyFinalEffectiveToolPolicy } from "../../agents/embedded-agent-runner/effective-tool-policy.js";
 import { applyEmbeddedAttemptToolsAllow } from "../../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
 import { admitEmbeddedContextEngine } from "../../agents/embedded-agent-runner/run/context-engine-admission.js";
 import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
@@ -12,7 +22,10 @@ import { createModelVisibilityPolicy } from "../../agents/model-visibility-polic
 import { acquireAgentRunPreparedModelRuntime } from "../../agents/prepared-model-runtime.js";
 import { createSkillLibraryTool } from "../../agents/tools/skill-library-tool.js";
 import { registerAgentRunDelegatedAuthorityClosedHandler } from "../../infra/agent-run-registry.js";
+//Capri: Gateway MCP servers for worker turns
+import { logWarn } from "../../logger.js";
 import { withPluginRuntimeGenerationScope } from "../../plugins/runtime/generation-scope.js";
+import { getPluginToolMeta } from "../../plugins/tool-metadata.js";
 import { prepareSkillResourceDelivery } from "../../skills/runtime/resources.js";
 import { parseWorkerLaunchPlan } from "../../worker/launch-descriptor.js";
 import { WORKER_PROVIDER_REPLAY_LOCAL_RETRY_MESSAGE } from "../../worker/transcript-message.js";
@@ -294,6 +307,8 @@ export async function executeWorkerTurn(
       }
     });
     let toolRuntime: WorkerGatewayToolRuntime | undefined;
+    //Capri: Gateway MCP runtime for this worker turn, disposed in the outer finally.
+    let bundleMcpRuntime: Awaited<ReturnType<typeof materializeBundleMcpToolsForRun>> | undefined;
     const toolIdentity = {
       sessionId: placement.sessionId,
       runId: turn.runId,
@@ -383,6 +398,83 @@ export async function executeWorkerTurn(
                 if (turn.disableTools || turn.modelRun || turn.promptMode === "none") {
                   additionalInheritedToolNamesRef.length = 0;
                   return [];
+                }
+                //Capri: Add the Gateway's configured MCP servers; their tools execute on the Gateway.
+                if (Object.keys(turn.config?.mcp?.servers ?? {}).length > 0) {
+                  const mcpToolDenylist = capabilityProfile.policy.explicitToolDenylist;
+                  const acquisition = await acquireSessionMcpRuntime({
+                    workspaceDir: turn.workspaceDir,
+                    cfg: turn.config,
+                    toolOverrides: turn.toolOverrides,
+                    toolDenylist: mcpToolDenylist,
+                    sessionId: turn.sessionId,
+                    sessionKey: placement.sessionKey,
+                    agentId: placement.agentId,
+                    agentDir: preparedRuntime.snapshot.agentDir,
+                    requesterSenderId: turn.senderId,
+                    agentAccountId: turn.agentAccountId,
+                    messageChannel: turn.messageChannel ?? turn.messageProvider,
+                  });
+                  await bundleMcpRuntime?.dispose();
+                  bundleMcpRuntime = await materializeBundleMcpToolsForRun({
+                    ...acquisition,
+                    agentId: placement.agentId,
+                    operatorConnect: {
+                      cfg: turn.config,
+                      metadata: undefined,
+                      senderIsOwner: turn.senderIsOwner,
+                      chatType: turn.chatType,
+                      toolOverrides: turn.toolOverrides,
+                      toolDenylist: mcpToolDenylist,
+                    },
+                    reservedToolNames: prepared.map(function toName(tool) {
+                      return tool.name;
+                    }),
+                  });
+                  const allowedMcpTools = applyEmbeddedAttemptToolsAllow(
+                    bundleMcpRuntime.tools,
+                    turn.toolsAllow,
+                    {
+                      toolMeta: function toolMeta(tool) {
+                        return getPluginToolMeta(tool);
+                      },
+                    },
+                  );
+                  const mcpTools = applyFinalEffectiveToolPolicy({
+                    bundledTools: allowedMcpTools,
+                    config: turn.config,
+                    workspaceDir: turn.workspaceDir,
+                    metadataSnapshot: undefined,
+                    conversationCapabilityProfile: capabilityProfile,
+                    warn: function warn(message) {
+                      logWarn(message);
+                    },
+                  });
+                  //Capri: MCP tools get the same schema normalization and before_tool_call hooks as the turn's other Gateway tools.
+                  if (mcpTools.length > 0) {
+                    let mcpHookContext: HookContext | undefined;
+                    for (const tool of prepared) {
+                      mcpHookContext = getBeforeToolCallHookContext(tool);
+                      if (mcpHookContext) {
+                        break;
+                      }
+                    }
+                    if (!mcpHookContext) {
+                      throw new Error(
+                        "Worker turn has no Gateway tool carrying the before_tool_call context for its MCP tools",
+                      );
+                    }
+                    prepared.push(
+                      ...finalizeAgentTools({
+                        tools: mcpTools,
+                        config: turn.config,
+                        preparedModelRuntime: preparedRuntime.snapshot,
+                        modelProvider: modelRef.provider,
+                        modelId: modelRef.model,
+                        hookContext: mcpHookContext,
+                      }),
+                    );
+                  }
                 }
                 return filterWorkerPlacementTools(
                   applyEmbeddedAttemptToolsAllow(prepared, turn.toolsAllow),
@@ -707,6 +799,8 @@ export async function executeWorkerTurn(
     } finally {
       await githubGrant?.revoke();
       await toolRuntime?.close();
+      //Capri: Release the Gateway MCP connections opened for this worker turn.
+      await bundleMcpRuntime?.dispose();
       stopWatchingClaim();
       stopWatchingRun();
     }
