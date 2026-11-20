@@ -263,11 +263,12 @@ export type WorkerWorkspaceTunnelHandle = {
   measureLaunchTurn?: never;
   readLaunchToolNames?: never;
   runWorkspaceCommand(command: WorkerWorkspaceCommand): Promise<SpawnResult>;
+  //Capri: Device-folder sessions report the private directory that received the attachments.
   stageAttachments?(request: {
     localPath: string;
     isAuthorized: () => boolean;
     signal: AbortSignal;
-  }): Promise<void>;
+  }): Promise<void | { workspaceDir: string }>;
   quiesceWorkspace(
     remoteWorkspaceDir: string,
     authorize?: () => void,

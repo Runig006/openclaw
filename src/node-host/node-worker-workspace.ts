@@ -565,6 +565,13 @@ export class NodeWorkerWorkspaceRuntime {
         const homeDir = deviceFolder
           ? ensureContainedDirectory(sessionRoot, String(input.generation))
           : (prepared?.home_dir ?? sessionRoot);
+        //Capri: Device-folder attachments land in the session's private home, never in the user's folder.
+        const transferDir =
+          deviceFolder &&
+          input.transfer?.direction === "download" &&
+          input.transfer.attachments === true
+            ? homeDir
+            : workspacePath;
         if (prepared && (input.resetWorkspace !== undefined || input.seed)) {
           throw new Error(
             "INVALID_REQUEST: a consumed prepared workspace cannot be reset or reseeded",
@@ -572,8 +579,8 @@ export class NodeWorkerWorkspaceRuntime {
         }
         if (input.transfer || input.resetWorkspace || input.seed) {
           try {
-            const stats = fs.lstatSync(workspacePath);
-            const resolved = fs.realpathSync.native(workspacePath);
+            const stats = fs.lstatSync(transferDir);
+            const resolved = fs.realpathSync.native(transferDir);
             if (!stats.isDirectory() || !isPathInside(sessionRoot, resolved)) {
               throw new Error("INVALID_REQUEST: node worker workspace path escaped its owner root");
             }
@@ -614,7 +621,7 @@ export class NodeWorkerWorkspaceRuntime {
               gatewayTlsFingerprint: gateway.tlsFingerprint,
               gatewayCloudflareAccess: gateway.cloudflareAccess,
               environmentId: input.environmentId,
-              workspaceDir: workspacePath,
+              workspaceDir: transferDir,
               manifestHome: homeDir,
               ...(prepared && this.prepared.store
                 ? { prepared: { row: prepared, store: this.prepared.store } }
@@ -633,7 +640,7 @@ export class NodeWorkerWorkspaceRuntime {
             ) {
               this.latestTransferredManifest.set(generationKey, stdout);
             }
-            return projectWorkspaceOperationResult(workspacePath, `${stdout}\n`);
+            return projectWorkspaceOperationResult(transferDir, `${stdout}\n`);
           };
           if (selectedTransfer.direction !== "publication") {
             return await runTransfer();

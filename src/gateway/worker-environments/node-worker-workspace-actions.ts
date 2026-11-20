@@ -563,15 +563,13 @@ if (stat?.isFile() && (stat.mode & 0o111)) {
     stageAttachments: async (
       request: Parameters<NonNullable<WorkerWorkspaceTunnelHandle["stageAttachments"]>>[0],
     ) => {
-      if (deviceFolder !== undefined) {
-        throw new Error("Attachment staging is not supported for device-folder sessions");
-      }
+      //Capri: Device-folder sessions stage too; the node writes into the session's private home.
       const prepared = await params.workspaceTransfer.prepareAttachments({
         ...request,
         environmentId: params.environmentId,
       });
       try {
-        await transfer(
+        const transferred = await transfer(
           {
             direction: "download",
             token: prepared.token,
@@ -588,6 +586,7 @@ if (stat?.isFile() && (stat.mode & 0o111)) {
             signal: request.signal,
           },
         );
+        return { workspaceDir: transferred.workspaceDir };
       } finally {
         await params.workspaceTransfer.revoke(params.environmentId, prepared.token);
       }

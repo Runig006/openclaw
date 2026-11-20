@@ -141,7 +141,9 @@ export function assertNodeWorkspaceDeviceFolderCommand(input: NodeWorkerWorkspac
     input.deviceFolder !== undefined &&
     (input.preparationKey !== undefined ||
       input.resetWorkspace !== undefined ||
-      input.transfer ||
+      //Capri: Attachment-only downloads are allowed; the node lands them in the session's private home, never in the folder.
+      (input.transfer !== undefined &&
+        !(input.transfer.direction === "download" && input.transfer.attachments === true)) ||
       input.seed ||
       input.quiescence)
   ) {

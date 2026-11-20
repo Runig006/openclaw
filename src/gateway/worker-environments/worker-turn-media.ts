@@ -34,7 +34,6 @@ import {
 } from "../../media/staged-inputs.js";
 import { MEDIA_MAX_BYTES } from "../../media/store.js";
 import { projectWorkerTextOrImageContent } from "../../worker/assistant-message-projection.js";
-import { DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED } from "../../worker/node-workspace-protocol.js";
 import { isWorkerTranscriptMessageFrameSafe } from "../../worker/transcript-message.js";
 import type { WorkerSessionWorkspace } from "./session-workspace.js";
 import type { WorkerTunnelHandle } from "./tunnel-contract.js";
@@ -65,6 +64,9 @@ function prepareInput(
     files: new Set<string>(),
   };
 }
+
+//Capri: Placeholder for the node's private session home until the attachment transfer reports it.
+const DEVICE_FOLDER_ATTACHMENT_HOME = "__CAPRI_DEVICE_FOLDER_ATTACHMENT_HOME__";
 
 /** Prepare transient worker input; canonical media paths and transcript bytes stay on the Gateway. */
 export async function prepareWorkerTurnMedia(params: {
@@ -167,9 +169,11 @@ export async function prepareWorkerTurnMedia(params: {
       assertCurrent();
       const directory = stagedInputDirectory(identity);
       const relative = path.posix.join(directory, stagedInputFileName(fileName));
+      //Capri: Device-folder sessions stage into the node's private session home, known only after the transfer.
+      const remoteBase = deviceFolder ? DEVICE_FOLDER_ATTACHMENT_HOME : params.remoteWorkspaceDir;
       const remotePath = path.posix.isAbsolute(params.remoteWorkspaceDir)
-        ? path.posix.join(params.remoteWorkspaceDir, relative)
-        : path.win32.join(params.remoteWorkspaceDir, ...relative.split("/"));
+        ? path.posix.join(remoteBase, relative)
+        : path.win32.join(remoteBase, ...relative.split("/"));
       if (stagedPaths.has(remotePath)) {
         return remotePath;
       }
@@ -238,9 +242,6 @@ export async function prepareWorkerTurnMedia(params: {
         input.files.add(await stageFile(data, identity, "image"));
       }
     }
-    if (staging && deviceFolder) {
-      throw new Error(DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED);
-    }
     if (staging) {
       if (!params.tunnel.stageAttachments) {
         throw new Error(
@@ -248,11 +249,28 @@ export async function prepareWorkerTurnMedia(params: {
         );
       }
       assertCurrent();
-      await params.tunnel.stageAttachments({
+      const staged = await params.tunnel.stageAttachments({
         localPath: staging.dir,
         isAuthorized: params.isAuthorized,
         signal,
       });
+      //Capri: Replace the placeholder with the private home the node used for device-folder attachments.
+      if (deviceFolder) {
+        const home = typeof staged === "object" && staged !== null ? staged.workspaceDir : undefined;
+        if (!home) {
+          throw new Error("Worker did not report where it stored the attachments");
+        }
+        for (const [source, destination] of projectedPaths) {
+          projectedPaths.set(source, destination.replaceAll(DEVICE_FOLDER_ATTACHMENT_HOME, home));
+        }
+        for (const input of inputs) {
+          const files = [...input.files];
+          input.files.clear();
+          for (const file of files) {
+            input.files.add(file.replaceAll(DEVICE_FOLDER_ATTACHMENT_HOME, home));
+          }
+        }
+      }
     }
   } finally {
     await staging?.cleanup();
