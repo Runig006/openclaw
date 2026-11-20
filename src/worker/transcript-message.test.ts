@@ -6,7 +6,11 @@ import {
   WORKER_PROVIDER_REPLAY_MAX_DATA_BYTES,
   WorkerTranscriptMessageSchema,
 } from "../../packages/gateway-protocol/src/index.js";
-import { WORKER_PROTOCOL_MAX_MEDIA_PAYLOAD_BYTES } from "../../packages/gateway-protocol/src/schema/worker-protocol-primitives.js";
+//Capri: The payload cap is now 16 MB, so the oversized fixture and the data budget use the constant.
+import {
+  WORKER_PROTOCOL_MAX_MEDIA_PAYLOAD_BYTES,
+  WORKER_PROTOCOL_MAX_PAYLOAD_BYTES,
+} from "../../packages/gateway-protocol/src/schema/worker-protocol-primitives.js";
 import { guardSessionManager } from "../agents/session-tool-result-guard-wrapper.js";
 import { SessionManager } from "../agents/sessions/session-manager.js";
 import { createUsageFixture } from "../agents/test-helpers/usage-fixtures.js";
@@ -202,7 +206,8 @@ describe("worker transcript provider replay", () => {
     expect(
       isWorkerTranscriptMessageFrameSafe({
         ...message,
-        details: { text: "x".repeat(64 * 1024) },
+        //Capri: The fixture must exceed the current frame cap, which is now WORKER_PROTOCOL_MAX_PAYLOAD_BYTES.
+        details: { text: "x".repeat(WORKER_PROTOCOL_MAX_PAYLOAD_BYTES) },
       }),
     ).toBe(false);
     const oversized = {
@@ -247,7 +252,11 @@ describe("worker transcript provider replay", () => {
     },
     {
       name: "multibyte data whose complete frame is over budget",
-      replay: { ...providerReplay, data: "€".repeat(21_845) },
+      //Capri: Stay under the data budget while the whole frame exceeds the (now 16 MB) frame budget.
+      replay: {
+        ...providerReplay,
+        data: "€".repeat(Math.floor(WORKER_PROVIDER_REPLAY_MAX_DATA_BYTES / 3)),
+      },
       reason: "transcript-commit-frame-budget" as const,
     },
   ])("degrades without ciphertext for $name", ({ replay, reason }) => {
