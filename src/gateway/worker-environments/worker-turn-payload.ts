@@ -1,5 +1,5 @@
 import { safeParseJsonRecord } from "@openclaw/normalization-core/json-coercion";
-import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
+import { sliceUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import type { WorkerTranscriptMessage } from "../../../packages/gateway-protocol/src/schema/worker-admission.js";
 import {
   WORKER_INFERENCE_MAX_CONTEXT_MESSAGES,
@@ -54,6 +54,7 @@ import { withSessionTranscriptHydrationCaller } from "../../config/sessions/sess
 import { runWithoutOwnedSessionTranscriptWrites } from "../../config/sessions/transcript-write-context-store.js";
 import { withSessionTranscriptWriteAssertion } from "../../config/sessions/transcript-write-context.js";
 import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
+import { logWarn } from "../../logger.js";
 import { redactSensitiveText } from "../../logging/redact.js";
 import type { WorkerLaunchPlan } from "../../worker/launch-descriptor.js";
 import {
@@ -337,16 +338,26 @@ function fitLaunchDescriptor(
   }
 }
 
+//Capri: Characters of worker stderr shown in the failure message (upstream showed the first 400).
+const WORKER_STDERR_DETAIL_MAX_LENGTH = 2_000;
+
 function parseWorkerTurnProcessResult(processResult: WorkerTurnProcessResult) {
   if (processResult.nodeLoss) {
     throw processResult.nodeLoss;
   }
   if (processResult.code !== 0 || processResult.signal !== null || processResult.killed) {
     // Boxes are destroyed on failure, so the redacted stderr tail is the only forensics.
-    const detail = truncateUtf16Safe(
-      redactSensitiveText(processResult.stderr, { mode: "tools" }).replace(/\s+/gu, " ").trim(),
-      400,
-    );
+    const stderrText = redactSensitiveText(processResult.stderr, { mode: "tools" })
+      .replace(/\s+/gu, " ")
+      .trim();
+    //Capri: Log the whole redacted stderr and surface its end: the real error comes last, after warnings.
+    if (stderrText) {
+      logWarn(`worker process stderr (exit ${processResult.code}): ${stderrText}`);
+    }
+    const detail =
+      stderrText.length > WORKER_STDERR_DETAIL_MAX_LENGTH
+        ? `…${sliceUtf16Safe(stderrText, stderrText.length - WORKER_STDERR_DETAIL_MAX_LENGTH)}`
+        : stderrText;
     throw new Error(
       detail
         ? `Cloud worker process failed before completing the turn: ${detail}`
