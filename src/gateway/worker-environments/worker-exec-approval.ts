@@ -144,7 +144,14 @@ export function createWorkerExecApprovalOwner(params: {
         if (registration.decision !== undefined) {
           pending.delete(request.id);
         }
-        return { operation: "request", binding, ...registration };
+        //Capri: Forward only the fields the worker protocol accepts; the registration also carries status, deliveryRoute and createdAtMs.
+        return {
+          operation: "request",
+          binding,
+          id: registration.id,
+          expiresAtMs: registration.expiresAtMs,
+          ...(registration.decision !== undefined ? { decision: registration.decision } : {}),
+        };
       } catch (error) {
         pending.delete(request.id);
         throw error;
@@ -170,7 +177,13 @@ export function createWorkerExecApprovalOwner(params: {
       params.turnSource,
     );
     assertCurrent();
-    return { operation: "wait", binding, ...decision };
+    //Capri: Forward only the fields the worker protocol accepts; the decision response also carries id and createdAtMs.
+    return {
+      operation: "wait",
+      binding,
+      decision: decision.decision,
+      ...(decision.terminalReason !== undefined ? { terminalReason: decision.terminalReason } : {}),
+    };
   };
 }
 
