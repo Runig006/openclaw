@@ -5,7 +5,7 @@ import type {
   WorkerToolSurface,
 } from "../../packages/gateway-protocol/src/schema/worker-gateway-tool.js";
 import { bindBeforeToolCallMetadata } from "../agents/before-tool-call-metadata.js";
-import { setMcpCodeModeGuestResult } from "../agents/mcp-content.js";
+import { setMcpCodeModeGuestResult, setMcpCodeModeGuestResultFromAgentResult } from "../agents/mcp-content.js";
 import type { SkillInstructionResult } from "../agents/skill-instruction-result.js";
 import { markToolExecutionRefused } from "../agents/tool-effect-receipt.js";
 import { resolveToolResultBudget } from "../agents/tool-result-limits.js";
@@ -143,9 +143,10 @@ export function createWorkerGatewayToolProxies(
           if (mcpBlockedReason !== undefined) {
             return markToolExecutionRefused(result, { kind: "blocked", reason: mcpBlockedReason });
           }
+          //Capri: The Gateway drops the guest copy when result plus copy exceed the 64 KB worker frame; rebuild it from the result content so Code Mode still gets the value.
           return mcpGuestResult !== undefined
             ? setMcpCodeModeGuestResult(result, mcpGuestResult)
-            : result;
+            : setMcpCodeModeGuestResultFromAgentResult(result);
         } finally {
           signal?.removeEventListener("abort", cancel);
         }
