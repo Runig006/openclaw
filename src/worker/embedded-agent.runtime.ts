@@ -9,6 +9,7 @@ import { copyAgentToolMetadata } from "../agents/agent-tool-metadata.js";
 import { wrapToolWithAbortSignal } from "../agents/agent-tools.abort.js";
 import { wrapToolWithBeforeToolCallHook } from "../agents/agent-tools.before-tool-call.wrapper.js";
 import { projectMemoryFlushTools } from "../agents/agent-tools.memory-flush.js";
+import type { OutsideRootApproval } from "../agents/agent-tools.read.js";
 import { listRunningSessions } from "../agents/bash-process-registry.js";
 import type { ExecToolDefaults } from "../agents/bash-tools.exec-types.js";
 import { readCodeModeSkill } from "../agents/code-mode-skills.js";
@@ -91,6 +92,8 @@ type RunWorkerEmbeddedTurnParams = Omit<
   localMcp?: WorkerLocalMcpCall;
   execAuthority: WorkerLaunchPlan["assignment"]["toolAuthority"]["exec"];
   createApprovalTransport?: ExecToolDefaults["createApprovalTransport"];
+  //Capri: Passed to the placement tools for file access outside the session folder.
+  requestFileApproval?: OutsideRootApproval["request"];
   browserRuntime?: WorkerBrowserRuntime;
   computer?: Omit<Parameters<typeof createWorkerComputerTool>[0], "runId" | "registerRunCleanup">;
   signal?: AbortSignal;

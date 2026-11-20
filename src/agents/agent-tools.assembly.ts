@@ -54,6 +54,7 @@ import type { AnyAgentTool } from "./agent-tools.types.js";
 import { resolveAutomationsRunScope } from "./automations-run-scope.js";
 import { registerOneShotExecScopeCleanup } from "./bash-process-control.js";
 import { resolveProcessToolScopeKey } from "./bash-process-scope.js";
+import { createOutsideRootApproval } from "./capri-outside-root-approval.js";
 import {
   prepareDelegatedToolDenyFloor,
   resolveConversationCapabilityProfile,
@@ -258,6 +259,12 @@ export function* assembleOpenClawCodingTools(
             includeBaseCodingTools,
             shellTools: includeShellTools ? "full" : "disabled",
             ...coreToolPolicy,
+            //Capri: Guarded sessions (and agent default with tools.fs.workspaceOnly) ask before file tools leave the root.
+            ...((sessionPermissionPolicy
+              ? sessionPermissionPolicy.mode === "guarded"
+              : coreToolPolicy.workspaceOnly) && !sandbox
+              ? { outsideRootApproval: createOutsideRootApproval(() => hookContext) }
+              : {}),
             sandbox,
             skillsSnapshot: options?.skillsSnapshot,
             skillReadResources,

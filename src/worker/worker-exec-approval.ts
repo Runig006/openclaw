@@ -3,6 +3,7 @@ import type {
   WorkerExecApprovalBinding,
   WorkerExecApprovalParams,
 } from "../../packages/gateway-protocol/src/schema/worker-exec-approval.js";
+import type { OutsideRootApproval } from "../agents/agent-tools.read.js";
 import { abortable } from "../agents/embedded-agent-runner/run/abortable.js";
 import type {
   ExecApprovalExecution,
@@ -38,7 +39,7 @@ export function createWorkerExecApprovalTransport(
     signal?.throwIfAborted();
     assertConnection();
   };
-  const request = async (input: WorkerExecApprovalParams) => {
+  const request = async (input: Exclude<WorkerExecApprovalParams, { operation: "file" }>) => {
     assertCurrent();
     const pending = client.requestExecApproval(input);
     const response = await (signal ? abortable(signal, pending) : pending).catch(
@@ -55,6 +56,7 @@ export function createWorkerExecApprovalTransport(
     }
     const result = response.payload;
     if (
+      result.operation === "file" ||
       result.operation !== input.operation ||
       result.binding !== workerExecApprovalDigest(input.binding)
     ) {
@@ -142,4 +144,26 @@ export function createWorkerExecApprovalTransport(
       return result;
     },
   };
+}
+
+//Capri: Ask the Gateway operator before a node file tool leaves the session folder.
+export async function requestWorkerFileApproval(
+  client: Pick<WorkerConnection, "requestExecApproval" | "captureExecApprovalAuthority">,
+  input: Parameters<OutsideRootApproval["request"]>[0],
+): Promise<boolean> {
+  const assertConnection = client.captureExecApprovalAuthority();
+  input.signal?.throwIfAborted();
+  const pending = client.requestExecApproval({
+    operation: "file",
+    toolCallId: input.toolCallId,
+    toolName: input.toolName,
+    path: input.path,
+  });
+  const response = await (input.signal ? abortable(input.signal, pending) : pending);
+  input.signal?.throwIfAborted();
+  assertConnection();
+  if (!response.ok) {
+    throw new Error(response.error.message);
+  }
+  return response.payload.operation === "file" && response.payload.decision === "allow-once";
 }

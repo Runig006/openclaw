@@ -307,6 +307,8 @@ export async function executeWorkerTurn(
       }
     });
     let toolRuntime: WorkerGatewayToolRuntime | undefined;
+    //Capri: before_tool_call context of the turn's Gateway tools, for node file approvals outside the session folder.
+    let fileApprovalHookContext: HookContext | undefined;
     //Capri: Gateway MCP runtime for this worker turn, disposed in the outer finally.
     let bundleMcpRuntime: Awaited<ReturnType<typeof materializeBundleMcpToolsForRun>> | undefined;
     const toolIdentity = {
@@ -398,6 +400,13 @@ export async function executeWorkerTurn(
                 if (turn.disableTools || turn.modelRun || turn.promptMode === "none") {
                   additionalInheritedToolNamesRef.length = 0;
                   return [];
+                }
+                //Capri: Keep the turn's hook context for node file approvals outside the session folder.
+                for (const tool of prepared) {
+                  fileApprovalHookContext = getBeforeToolCallHookContext(tool);
+                  if (fileApprovalHookContext) {
+                    break;
+                  }
                 }
                 //Capri: Add the Gateway's configured MCP servers; their tools execute on the Gateway.
                 if (Object.keys(turn.config?.mcp?.servers ?? {}).length > 0) {
@@ -515,7 +524,15 @@ export async function executeWorkerTurn(
         signal,
       });
       const assertInputAdmitted = bindWorkerTurnCapabilities(params.placements, params.turnClaim, {
-        execApproval: prepareWorkerExecApproval({ exec, turn, manager, signal, placement }),
+        execApproval: prepareWorkerExecApproval({
+          exec,
+          turn,
+          manager,
+          signal,
+          placement,
+          //Capri: Node file approvals reuse the hook context captured while preparing the tools.
+          fileApprovalContext: () => fileApprovalHookContext,
+        }),
         toolSurface: toolRuntime,
         prepareReplyMedia,
         inference: inference ? (...args) => runPrepared(() => inference(...args)) : undefined,

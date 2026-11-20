@@ -47,6 +47,13 @@ export const WorkerExecApprovalParamsSchema = Type.Union([
     warningText: Type.Optional(Text),
   }),
   closedObject({ ...Common, operation: Type.Literal("wait"), id: WorkerIdentifierSchema }),
+  //Capri: Approval for a node file tool that leaves the session folder.
+  closedObject({
+    operation: Type.Literal("file"),
+    toolCallId: WorkerIdentifierSchema,
+    toolName: Type.String({ minLength: 1, maxLength: 64 }),
+    path: Type.String({ minLength: 1, maxLength: 4_096 }),
+  }),
 ]);
 const Risk = Type.Enum(["low", "medium", "high", "unknown"] as const, { type: "string" });
 const Decision = Type.Union([Type.Literal("allow-once"), Type.Literal("deny"), Type.Null()]);
@@ -81,6 +88,11 @@ const Result = Type.Union([
     binding: Digest,
     decision: Decision,
     terminalReason: Type.Optional(Type.String()),
+  }),
+  //Capri: Decision for a node file tool outside the session folder.
+  closedObject({
+    operation: Type.Literal("file"),
+    decision: Type.Union([Type.Literal("allow-once"), Type.Literal("deny")]),
   }),
 ]);
 export const WorkerExecApprovalResponseFrameSchema = workerResponseSchema(Result);

@@ -1,4 +1,5 @@
 import type { WorkerToolSurface } from "../../packages/gateway-protocol/src/schema/worker-gateway-tool.js";
+import type { OutsideRootApproval } from "../agents/agent-tools.read.js";
 import type { ExecToolDefaults } from "../agents/bash-tools.exec-types.js";
 import { createCoreCodingTools } from "../agents/core-coding-tools.js";
 import type { PreparedGitHubToolEnvironment } from "../agents/github-tool-identity.types.js";
@@ -23,6 +24,8 @@ export function createWorkerPlacementTools(params: {
   github?: PreparedGitHubToolEnvironment;
   skillsSnapshot?: SkillSnapshot;
   createApprovalTransport?: ExecToolDefaults["createApprovalTransport"];
+  //Capri: Asks the Gateway operator before a file tool leaves the session folder.
+  requestFileApproval?: OutsideRootApproval["request"];
 }) {
   // Workers have no node/sandbox execution transport; host approval grants are not portable.
   const execUnavailable =
@@ -41,6 +44,11 @@ export function createWorkerPlacementTools(params: {
   });
   return createCoreCodingTools({
     ...params.policy,
+    //Capri: Guarded sessions (and agent default with workspaceOnly) ask before file tools leave the root.
+    ...(params.requestFileApproval &&
+    (params.permissionMode ? params.permissionMode === "guarded" : params.policy.workspaceOnly)
+      ? { outsideRootApproval: { request: params.requestFileApproval } }
+      : {}),
     skillsSnapshot: params.skillsSnapshot,
     codingRoot: params.cwd,
     containmentRoot: params.containmentRoot,

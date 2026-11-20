@@ -476,6 +476,17 @@ async function assertSandboxPathWithinAnyRoot(params: {
   );
 }
 
+//Capri: Lets a guarded file tool ask the operator before it touches a path outside its root, instead of denying.
+export type OutsideRootApproval = {
+  request: (params: {
+    toolName: string;
+    toolCallId: string;
+    path: string;
+    args: unknown;
+    signal?: AbortSignal;
+  }) => Promise<boolean>;
+};
+
 /** Wrap a file tool with workspace guards and optional container path mapping. */
 export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
   tool: AnyAgentTool<TDetails>,
@@ -494,6 +505,9 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
     containmentSource?: ApplyPatchContainmentSource;
     bridge?: SandboxFsBridge;
     readPathValidation?: "bridge";
+    //Capri: Approval for out-of-root paths, and the unrestricted tool that serves an approved path.
+    outsideRootApproval?: OutsideRootApproval;
+    outsideRootTool?: AnyAgentTool<TDetails>;
   },
 ): AnyAgentTool<TDetails> {
   // v2026.9.4 exposed bridges without descriptors. Preserve their host-root
@@ -513,6 +527,8 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
     execute: async (toolCallId, args, signal, onUpdate) => {
       const record = getToolParamsRecord(args);
       let normalizedRecord: Record<string, unknown> | undefined;
+      //Capri: Set when the operator approved at least one path outside the root.
+      let approvedOutsideRoot = false;
       for (const key of pathParamKeys) {
         const rawFilePath = record?.[key];
         if (typeof rawFilePath !== "string" || !rawFilePath.trim()) {
@@ -562,11 +578,33 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
             });
           }
         } catch (error) {
-          throw withWorkspaceRecoveryHint(
-            error,
-            !options?.bridge && mounts.length === 0,
-            options?.containmentSource,
-          );
+          //Capri: An approved host escape continues with the absolute path; anything else keeps the upstream error.
+          const outsideRootApproval =
+            !options?.bridge && mounts.length === 0 && isSandboxRootEscapeError(error)
+              ? options?.outsideRootApproval
+              : undefined;
+          const outsidePath = path.resolve(options?.resolutionCwd ?? root, sandboxPath);
+          if (
+            !outsideRootApproval ||
+            !record ||
+            !(await outsideRootApproval.request({
+              toolName: tool.name,
+              toolCallId,
+              path: outsidePath,
+              args,
+              signal,
+            }))
+          ) {
+            throw withWorkspaceRecoveryHint(
+              error,
+              !options?.bridge && mounts.length === 0,
+              options?.containmentSource,
+            );
+          }
+          approvedOutsideRoot = true;
+          normalizedRecord ??= { ...record };
+          normalizedRecord[key] = outsidePath;
+          continue;
         }
         if (options?.normalizeGuardedPathParams && record) {
           normalizedRecord ??= { ...record };
@@ -574,7 +612,10 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
             options.bridge && !legacyBridge ? guardPath : sandboxResult!.resolved;
         }
       }
-      return tool.execute(toolCallId, normalizedRecord ?? args, signal, onUpdate);
+      //Capri: Approved out-of-root paths run on the tool without the internal workspace boundary.
+      const target =
+        approvedOutsideRoot && options?.outsideRootTool ? options.outsideRootTool : tool;
+      return target.execute(toolCallId, normalizedRecord ?? args, signal, onUpdate);
     },
   };
 }

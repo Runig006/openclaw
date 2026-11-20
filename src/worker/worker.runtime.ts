@@ -20,7 +20,10 @@ import {
 import type { NativeRuntime, NativeRuntimeResolved } from "./native-runtime.js";
 import { WorkerAdmissionDeadlineExceededError } from "./worker-connection-contract.js";
 import { createWorkerConnection, type WorkerConnectionState } from "./worker-connection.js";
-import { createWorkerExecApprovalTransport } from "./worker-exec-approval.js";
+import {
+  createWorkerExecApprovalTransport,
+  requestWorkerFileApproval,
+} from "./worker-exec-approval.js";
 import type { WorkerLocalMcpCall } from "./worker-local-mcp.js";
 import { WorkerNodeLostError } from "./worker-node-loss.js";
 import type { WorkerRuntimeResult } from "./worker-process-protocol.js";
@@ -402,6 +405,8 @@ export async function runWorkerDescriptor(
           localMcp: options.localMcp,
           createApprovalTransport: (toolCallId, signal) =>
             createWorkerExecApprovalTransport(connection, toolCallId, signal),
+          //Capri: Node file tools ask the Gateway before leaving the session folder.
+          requestFileApproval: (input) => requestWorkerFileApproval(connection, input),
           signal: abortController.signal,
         });
       };

@@ -123,6 +123,10 @@ export function registerWorkerGatewayToolTransportTests(connectParams: WorkerCon
             throw new Error("Invalid exec approval request");
           }
           const params = wire.params;
+          //Capri: This test only sends exec approvals.
+          if (params.operation === "file") {
+            throw new Error("Unexpected file approval");
+          }
           const outcome =
             decisionCase !== "valid"
               ? expect(reviewing).rejects.toThrow("no valid decision. Retry from a new worker turn")

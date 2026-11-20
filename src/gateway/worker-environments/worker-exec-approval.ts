@@ -4,7 +4,9 @@ import type {
   WorkerExecApprovalParams,
   WorkerExecApprovalResult,
 } from "../../../packages/gateway-protocol/src/schema/worker-exec-approval.js";
+import type { HookContext } from "../../agents/agent-tools.before-tool-call.types.js";
 import { resolveExecReviewerDefaults } from "../../agents/bash-tools.exec-support.js";
+import { createOutsideRootApproval } from "../../agents/capri-outside-root-approval.js";
 import { buildExecAutoReviewTranscript } from "../../agents/exec-auto-review-transcript.js";
 import { createModelExecAutoReviewer } from "../../agents/exec-auto-reviewer.js";
 import type { SessionPlacementTurnParams } from "../../agents/session-placement-admission.js";
@@ -40,6 +42,8 @@ export function createWorkerExecApprovalOwner(params: {
   signal: AbortSignal;
   transcript: () => ExecAutoReviewTranscript;
   turnSource?: WorkerExecApprovalTurnSource;
+  //Capri: before_tool_call context of the turn, for file approvals outside the session folder.
+  fileApprovalContext?: () => HookContext | undefined;
 }): WorkerExecApprovalOwner {
   const pending = new Map<string, { binding: string; toolCallId: string }>();
   params.signal.addEventListener("abort", () => pending.clear(), { once: true });
@@ -65,6 +69,22 @@ export function createWorkerExecApprovalOwner(params: {
       authority.assertCurrent();
     };
     assertCurrent();
+    //Capri: Node file tools outside the session folder ask through the plugin approval card; no exec authority needed.
+    if (request.operation === "file") {
+      const hookContext = params.fileApprovalContext?.();
+      if (!hookContext) {
+        throw new Error("Worker turn has no approval context for file access outside the session folder");
+      }
+      const allowed = await createOutsideRootApproval(() => hookContext).request({
+        toolName: request.toolName,
+        toolCallId: request.toolCallId,
+        path: request.path,
+        args: { path: request.path },
+        signal: authority.signal ?? params.signal,
+      });
+      assertCurrent();
+      return { operation: "file", decision: allowed ? "allow-once" : "deny" };
+    }
     if (!params.exec || params.exec.host !== "gateway" || params.exec.security === "deny") {
       throw new Error("Worker turn has no exec authority");
     }
@@ -160,6 +180,8 @@ export function prepareWorkerExecApproval(params: {
   manager: { buildSessionContext(): { messages: AgentMessage[] } };
   signal: AbortSignal;
   placement: { agentId: string };
+  //Capri: before_tool_call context of the turn, for file approvals outside the session folder.
+  fileApprovalContext?: () => HookContext | undefined;
 }) {
   const { turn, manager, signal, exec } = params;
   return createWorkerExecApprovalOwner({
@@ -167,6 +189,7 @@ export function prepareWorkerExecApproval(params: {
     config: turn.config ?? {},
     agentId: params.placement.agentId,
     signal,
+    fileApprovalContext: params.fileApprovalContext,
     transcript: () =>
       buildExecAutoReviewTranscript({ messages: manager.buildSessionContext().messages }),
     turnSource: {
@@ -206,7 +229,11 @@ export function createWorkerExecApprovalRpc(
         !execOwner ||
         getWorkerTurnExecApproval(identity) !== execOwner ||
         !identity.turnClaim ||
-        !options.placementStore?.isWorkerTurnToolAuthorized(identity.turnClaim, "exec")
+        //Capri: File approvals need the file tool's authority, not exec's.
+        !options.placementStore?.isWorkerTurnToolAuthorized(
+          identity.turnClaim,
+          request.operation === "file" ? request.toolName : "exec",
+        )
       ) {
         throw new Error("Worker exec approval ended with its turn. Start a new turn.");
       }

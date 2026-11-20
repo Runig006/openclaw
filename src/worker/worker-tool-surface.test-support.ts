@@ -75,6 +75,10 @@ export abstract class WorkerExecApprovalFixture {
       return false;
     }
     const request = frame.params;
+    //Capri: This fake Gateway only answers exec approvals.
+    if (request.operation === "file") {
+      return false;
+    }
     const decision = this.execOptions.execApprovalDecision ?? "deny";
     this.methods.push(frame.method);
     this.execApprovalRequests.push(structuredClone(request));

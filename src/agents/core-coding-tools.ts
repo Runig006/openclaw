@@ -19,6 +19,7 @@ import {
   createSandboxedEditTool,
   createSandboxedReadTool,
   createSandboxedWriteTool,
+  type OutsideRootApproval,
   resolveAdaptiveReadMaxBytes,
   type SkillInstructionDeliveryCache,
   wrapReadToolWithSkillContent,
@@ -200,6 +201,8 @@ type CoreCodingToolsOptions = {
   execDefaults: ExecToolDefaults;
   processDefaults: ProcessToolDefaults;
   recordToolPrepStage?: (name: string) => void;
+  //Capri: When set, guarded host file tools ask before leaving the containment root.
+  outsideRootApproval?: OutsideRootApproval;
 };
 
 /** Materialize only the core file and shell families selected by the runtime owner. */
@@ -257,7 +260,7 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
   // the container workspace. Both sets reuse the same effective selection.
   const sandboxReadMounts = sandboxFileMounts;
 
-  const guardWorkspaceTool = (tool: AnyAgentTool) =>
+  const guardWorkspaceTool = (tool: AnyAgentTool, outsideRootTool?: AnyAgentTool) =>
     options.workspaceOnly
       ? wrapToolWorkspaceRootGuardWithOptions(
           tool,
@@ -274,6 +277,8 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
                 containmentSource: options.applyPatchContainmentSource,
                 normalizeGuardedPathParams: true,
                 allowLinkedWorktrees: tool.name !== "ls",
+                outsideRootApproval: options.outsideRootApproval,
+                outsideRootTool,
               },
         )
       : tool;
@@ -304,7 +309,15 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
         modelBudget: resolveToolResultBudget(options.modelContextWindowTokens),
       });
       // Skill-content read exceptions do not grant directory enumeration outside the workspace.
-      const guardedLs = guardWorkspaceTool(ls);
+      //Capri: The default local listing serves approved paths outside the root.
+      const guardedLs = guardWorkspaceTool(
+        ls,
+        options.outsideRootApproval && !sandbox
+          ? createLsTool(options.codingRoot, {
+              modelBudget: resolveToolResultBudget(options.modelContextWindowTokens),
+            })
+          : undefined,
+      );
       // Resolve the default directory before the guard as well as execution.
       base.push(
         bindAgentToolReplaySafety(
@@ -349,6 +362,8 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
                 allowLinkedWorktrees: true,
                 resolutionCwd: options.codingRoot,
                 normalizeGuardedPathParams: true,
+                //Capri: The host read tool has no internal boundary, so it serves approved paths itself.
+                outsideRootApproval: options.outsideRootApproval,
               },
         )
       : read;
@@ -384,7 +399,11 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
     if (!options.readOnly && !sandboxRoot) {
       for (const createTool of [createHostWorkspaceEditTool, createHostWorkspaceWriteTool]) {
         const tool = createTool(options.codingRoot, options);
-        base.push(guardWorkspaceTool(tool));
+        //Capri: Same tool without the internal workspace boundary, used only for approved paths.
+        const outsideRootTool = options.outsideRootApproval
+          ? createTool(options.codingRoot, { ...options, workspaceOnly: false })
+          : undefined;
+        base.push(guardWorkspaceTool(tool, outsideRootTool));
       }
     }
   }
