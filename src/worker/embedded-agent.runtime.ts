@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { getSupportedThinkingLevels } from "@openclaw/ai/internal/runtime";
@@ -20,6 +21,7 @@ import { resolveSettledToolTerminalContinuation } from "../agents/embedded-agent
 import { buildRuntimeContextCustomMessage } from "../agents/embedded-agent-runner/run/runtime-context-prompt.js";
 import { readSubscriptionCompletionEvidence } from "../agents/embedded-agent-runner/run/subscription-completion-evidence.js";
 import { subscribeEmbeddedAgentSession } from "../agents/embedded-agent-subscribe.js";
+import { sanitizeToolResult } from "../agents/embedded-agent-tool-results.js";
 import { recordModelFallbackStop } from "../agents/failover-error.js";
 import type { PreparedGitHubToolEnvironment } from "../agents/github-tool-identity.types.js";
 import { assertSettledTurnFinalizationResult } from "../agents/harness/settled-turn-finalization-result.js";
@@ -38,11 +40,15 @@ import { detectRuntimeShell, getShellConfig } from "../agents/shell-utils.js";
 import { buildAssistantMessage, buildUsageWithNoCost } from "../agents/stream-message-shared.js";
 import { resolveSystemPromptRepoRoot } from "../agents/system-prompt-params.js";
 import { completeSystemPromptRuntime } from "../agents/system-prompt-runtime.js";
+import { isToolResultError } from "../agents/tool-result-error.js";
+import type { ToolSearchCatalogToolExecutor } from "../agents/tool-search.js";
 import { wrapToolWithGatewayCallerIdentity } from "../agents/tools/gateway-caller-context.js";
+import { formatErrorMessage } from "../infra/errors.js";
 import { getMachineDisplayName } from "../infra/machine-name.js";
 import { resolveRuntimeOsLabel } from "../infra/os-summary.js";
 import { setPluginToolMeta } from "../plugins/tool-metadata.js";
 import { toAgentStoreSessionKey } from "../routing/session-key.js";
+import { createNestedToolActivity } from "../sessions/nested-tool-activity.js";
 import { materializeSkillResources } from "../skills/runtime/resources.js";
 import { createWorkerBrowserToolRuntime, type WorkerBrowserRuntime } from "./browser-runtime.js";
 import { createWorkerComputerTool } from "./computer-runtime.js";
@@ -242,6 +248,46 @@ export async function runWorkerEmbeddedTurn(params: RunWorkerEmbeddedTurnParams)
       : turnLifetime.signal;
     let computerCleanup: ((reason: string) => Promise<void>) | undefined;
     const liveRuntime = createWorkerLiveRuntime(params.live);
+    //Capri: Save Code Mode inner tool calls as nested tool activity rows, like Gateway sessions, so they survive a reload.
+    const nestedActivityScopeId = randomUUID();
+    let nestedStartOrder = 0;
+    const executeNestedTool: ToolSearchCatalogToolExecutor = async (call) => {
+      const startedAt = Date.now();
+      const startOrder = nestedStartOrder++;
+      const afterEntryId = sessionManager.getAppendParentId();
+      let result: Awaited<ReturnType<ToolSearchCatalogToolExecutor>> | undefined;
+      let failure: unknown;
+      try {
+        result = await liveRuntime.executeTool(call);
+        return result;
+      } catch (error) {
+        failure = error;
+        throw error;
+      } finally {
+        try {
+          await sessionManager.appendMessageAsync(
+            createNestedToolActivity({
+              runId: params.runId,
+              scopeId: nestedActivityScopeId,
+              afterEntryId,
+              startOrder,
+              ...(call.parentToolCallId ? { parentToolCallId: call.parentToolCallId } : {}),
+              toolCallId: call.toolCallId,
+              toolName: call.toolName,
+              input: call.input,
+              result: result
+                ? sanitizeToolResult(result)
+                : { content: [{ type: "text", text: formatErrorMessage(failure) }] },
+              isError: result ? isToolResultError(result) : true,
+              startedAt,
+              timestamp: Date.now(),
+            }),
+          );
+        } catch {
+          // Display-only history; a failed row must not fail the tool call.
+        }
+      }
+    };
     let toolSurfaceRuntime: ReturnType<typeof createAgentHarnessToolSurfaceRuntimeCore> | undefined;
     function disposeTools(failure: Error): Promise<Error>;
     function disposeTools(failure?: Error): Promise<Error | undefined>;
@@ -363,7 +409,7 @@ export async function runWorkerEmbeddedTurn(params: RunWorkerEmbeddedTurnParams)
           sessionKey: params.sessionKey,
           runId: params.runId,
           abortSignal: toolSignal,
-          executeTool: liveRuntime.executeTool,
+          executeTool: executeNestedTool,
           presentation: toolSurface.presentation,
           supportsDeferredToolCalls: false,
           modelToolsEnabled: tools.length > 0,

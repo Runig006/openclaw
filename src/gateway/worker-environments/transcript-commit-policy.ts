@@ -11,6 +11,7 @@ import { SessionEntryNavigation } from "../../config/sessions/session-entry-navi
 import type { SessionTranscriptReadSnapshot } from "../../config/sessions/session-history-read.types.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import { MIN_READABLE_SESSION_VERSION } from "../../config/sessions/version.js";
+import { readNestedToolActivity } from "../../sessions/nested-tool-activity.js";
 import { readSessionTranscriptRunId } from "../../sessions/transcript-events.js";
 import { isOpenClawDeliveryMirrorAssistantMessage } from "../../shared/transcript-only-openclaw-assistant.js";
 import { readTranscriptMessageIdempotencyKey } from "../session-transcript-entry-message.js";
@@ -66,13 +67,15 @@ export function isCommittedAgentMessage(message: unknown): message is CommittedA
     return false;
   }
   const role = message.role;
+  //Capri: Code Mode nested tool activity rows are committed by workers like other transcript rows.
   return (
     (role === "user" ||
       role === "assistant" ||
       role === "toolResult" ||
       (role === "custom" &&
         (message.customType === "openclaw.runtime-context" ||
-          message.customType === "openclaw.system-update"))) &&
+          message.customType === "openclaw.system-update")) ||
+      (role === "custom" && readNestedToolActivity(message) !== undefined)) &&
     readTranscriptMessageIdempotencyKey(message) !== undefined
   );
 }

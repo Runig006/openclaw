@@ -319,6 +319,7 @@ export function createWorkerLiveRuntime(client: WorkerLiveClient) {
       event.type === "tool_execution_end"
     ) {
       const tool = { name: event.toolName, toolCallId: event.toolCallId };
+      const parentToolCallId = (event as { parentToolCallId?: unknown }).parentToolCallId;
       enqueueLive({
         kind: "tool",
         payload: {
@@ -337,6 +338,8 @@ export function createWorkerLiveRuntime(client: WorkerLiveClient) {
                   result: redactAgentDiagnosticPayload(event.result),
                 }),
           ...(event.hideFromChannelProgress ? { hideFromChannelProgress: true } : {}),
+          //Capri: Code Mode inner calls carry their parent so the UI can nest them.
+          ...(typeof parentToolCallId === "string" ? { parentToolCallId } : {}),
         },
       });
       return;
@@ -366,14 +369,18 @@ export function createWorkerLiveRuntime(client: WorkerLiveClient) {
     }
     await client.emitTerminal(boundLiveEvent(terminalLiveEvent));
   };
-  // Catalog calls bypass AgentSession's direct-tool stream. Forward identities only;
-  // the watchdog does not need another copy of tool arguments or results.
+  //Capri: Forward the inner call's input, result and parent so the UI can show what Code Mode did on node workers (upstream sent null).
   const executeTool: ToolSearchCatalogToolExecutor = async (call) => {
-    const tool = { toolName: call.toolName, toolCallId: call.toolCallId };
-    handleSessionEvent({ type: "tool_execution_start", ...tool, args: null });
+    const tool = {
+      toolName: call.toolName,
+      toolCallId: call.toolCallId,
+      ...(call.parentToolCallId ? { parentToolCallId: call.parentToolCallId } : {}),
+    };
+    handleSessionEvent({ type: "tool_execution_start", ...tool, args: call.input });
     let isError = true;
+    let result: unknown = null;
     try {
-      const result = await call.acceptResultBeforeProjection(
+      const accepted = await call.acceptResultBeforeProjection(
         await call.tool.execute(
           call.toolCallId,
           call.input,
@@ -383,10 +390,11 @@ export function createWorkerLiveRuntime(client: WorkerLiveClient) {
           undefined as never,
         ),
       );
-      isError = isToolResultError(result);
-      return result;
+      isError = isToolResultError(accepted);
+      result = accepted;
+      return accepted;
     } finally {
-      handleSessionEvent({ type: "tool_execution_end", ...tool, isError, result: null });
+      handleSessionEvent({ type: "tool_execution_end", ...tool, isError, result });
     }
   };
   return { handleSessionEvent, executeTool, enqueueRunFailure, emitTerminal };

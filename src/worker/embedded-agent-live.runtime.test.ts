@@ -114,7 +114,8 @@ describe("createWorkerLiveRuntime", () => {
           payload: {
             phase: "start",
             name: "host_wait",
-            args: null,
+            //Capri: Executors now forward the real call input instead of null.
+            args: {},
             toolCallId: expect.stringMatching(/^tool_call:guest-call:[^:]+:host_wait:1$/),
           },
         },
@@ -125,7 +126,8 @@ describe("createWorkerLiveRuntime", () => {
       expect(operation.watchdog.snapshot().tools).toEqual([]);
       expect(events.at(-1)).toMatchObject({
         kind: "tool",
-        payload: { phase: "result", result: null },
+        //Capri: Executors now forward the real result instead of null.
+        payload: { phase: "result", result: { content: [], details: {} } },
       });
     } finally {
       release.resolve();

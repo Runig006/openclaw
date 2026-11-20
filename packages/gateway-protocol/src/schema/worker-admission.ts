@@ -276,9 +276,21 @@ export const WorkerRuntimeContextMessageSchema = Type.Union([
   }),
 ]);
 
+//Capri: Code Mode inner tool calls, saved like the Gateway's nested tool activity rows.
+export const WorkerNestedToolActivityMessageSchema = closedObject({
+  role: Type.Literal("custom"),
+  customType: Type.Literal("openclaw.nested-tool.v1"),
+  content: Type.Literal(""),
+  display: Type.Literal(true),
+  excludeFromContext: Type.Literal(true),
+  details: Type.Unknown(),
+  timestamp: Type.Integer({ minimum: 0 }),
+});
+
 export const WorkerTranscriptMessageSchema = Type.Union([
   WorkerTranscriptUserMessageSchema,
   WorkerRuntimeContextMessageSchema,
+  WorkerNestedToolActivityMessageSchema,
   closedObject({
     ...transcriptSchemas.contextAssistant.properties,
     itemId: Type.Optional(WorkerIdentifierSchema),
@@ -358,6 +370,8 @@ const WorkerLiveThinkingPayloadSchema = closedObject({
 const WorkerLiveToolCommonProperties = {
   name: WorkerIdentifierSchema,
   toolCallId: WorkerIdentifierSchema,
+  //Capri: Code Mode inner calls report the parent call so the UI can nest them.
+  parentToolCallId: Type.Optional(WorkerIdentifierSchema),
   hideFromChannelProgress: Type.Optional(Type.Literal(true)),
 };
 

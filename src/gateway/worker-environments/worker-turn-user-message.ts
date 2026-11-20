@@ -331,8 +331,12 @@ export async function readWorkerTurnInputContext(params: WorkerTurnInputParams) 
       const { message } = entry;
       const runId = readSessionTranscriptRunId(message);
       if (runId !== undefined) {
+        //Capri: Nested tool activity rows of this run are owned output too.
         const ownedOutput =
-          runId === turn.runId && (message.role === "assistant" || message.role === "toolResult");
+          runId === turn.runId &&
+          (message.role === "assistant" ||
+            message.role === "toolResult" ||
+            (message.role === "custom" && message.customType === "openclaw.nested-tool.v1"));
         hasRunOutput ||= ownedOutput;
         return ownedOutput;
       }

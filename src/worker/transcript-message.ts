@@ -2,6 +2,7 @@ import { asOptionalRecord } from "@openclaw/normalization-core";
 import { Value } from "typebox/value";
 import type { AgentMessage } from "../../packages/agent-core/src/types.js";
 import {
+  WorkerNestedToolActivityMessageSchema,
   WorkerRuntimeContextMessageSchema,
   WORKER_PROVIDER_REPLAY_MAX_DATA_BYTES,
   WORKER_PROTOCOL_MAX_IDENTIFIER_LENGTH,
@@ -18,6 +19,7 @@ import type {
   AssistantMessage,
   ProviderReplayState,
 } from "../llm/types.js";
+import { readNestedToolActivity } from "../sessions/nested-tool-activity.js";
 import {
   projectWorkerAssistantContent,
   projectWorkerTextOrImageContent,
@@ -202,6 +204,30 @@ export function toWorkerTranscriptMessage(
     const candidate = { role, customType, content, display, details, timestamp };
     if (!Value.Check(WorkerRuntimeContextMessageSchema, candidate)) {
       throw new Error("Invalid worker runtime context");
+    }
+    return { kind: "complete", message: candidate };
+  }
+  //Capri: Code Mode inner tool activity is saved as a transcript row, like Gateway sessions.
+  if (
+    message.role === "custom" &&
+    message.customType === "openclaw.nested-tool.v1" &&
+    purpose === "transcript"
+  ) {
+    const activity = readNestedToolActivity(message);
+    if (!activity) {
+      throw new Error("Invalid worker nested tool activity");
+    }
+    const candidate = {
+      role: activity.role,
+      customType: activity.customType,
+      content: activity.content,
+      display: activity.display,
+      excludeFromContext: activity.excludeFromContext,
+      details: activity.details,
+      timestamp: activity.timestamp,
+    };
+    if (!Value.Check(WorkerNestedToolActivityMessageSchema, candidate)) {
+      throw new Error("Invalid worker nested tool activity");
     }
     return { kind: "complete", message: candidate };
   }
