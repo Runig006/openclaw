@@ -1154,6 +1154,7 @@ export const databaseWorkerCoreTestFiles = [
   "src/templates/provenance-runtime-read.async.test.ts",
   "src/templates/provenance-runtime-read.test.ts",
   "src/projects/project-registry.test.ts",
+  "src/projects/device-projects.test.ts",
   "src/commands/doctor-project-clone-shape.test.ts",
   "src/auto-reply/reply/commands-plugins.install.test.ts",
   "src/auto-reply/reply/agent-runner-node-authority.test.ts",

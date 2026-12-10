@@ -14,6 +14,7 @@ import {
 } from "../../config/runtime-snapshot.js";
 import { root as openSafeRoot } from "../../infra/fs-safe.js";
 import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
+import { DEVICE_FOLDER_FILES_OFFLINE_MESSAGE } from "./session-device-folder-workspace-access.js";
 import { sessionsFilesHandlers } from "./sessions-files.js";
 import {
   assistantToolCall,
@@ -124,7 +125,7 @@ describe("sessions.files RPC handlers", () => {
       fs.writeFileSync(path.join(deviceRoot, "notes.txt"), "DEVICE");
       mockSession({
         sessionId: "device-session",
-        deviceFolder: { deviceId: "paired-device", path: deviceRoot },
+        deviceFolder: { deviceId: "paired-device", paths: [deviceRoot] },
         spawnedCwd: workspaceRoot,
         spawnedWorkspaceDir: workspaceRoot,
       });
@@ -136,8 +137,15 @@ describe("sessions.files RPC handlers", () => {
         set: { path: "notes.txt", content: "WRONG HOST", expectedHash: hashContent("GATEWAY") },
         reveal: {},
       }[operation];
-      const error = await files.error(operation, request);
-      expect(error.details).toMatchObject({ type: "device_folder_files_unavailable" });
+      //Capri: Reads go through the node and fail without a live placement; writes and reveal stay refused.
+      if (operation === "set" || operation === "reveal") {
+        const error = await files.error(operation, request);
+        expect(error.details).toMatchObject({ type: "device_folder_files_unavailable" });
+      } else {
+        await expect(files.error(operation, request)).rejects.toThrow(
+          DEVICE_FOLDER_FILES_OFFLINE_MESSAGE,
+        );
+      }
       expect(readWorkspace("notes.txt")).toBe("GATEWAY");
       expect(fs.readFileSync(path.join(deviceRoot, "notes.txt"), "utf8")).toBe("DEVICE");
     },

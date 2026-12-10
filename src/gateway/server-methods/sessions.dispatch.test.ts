@@ -906,7 +906,7 @@ describe("device-folder placement constraints", () => {
     mocks.resolveTarget.mockReturnValue(
       targetWithEntry({
         sessionId,
-        deviceFolder: { deviceId: "folder-node", path: "/existing/non-git" },
+        deviceFolder: { deviceId: "folder-node", paths: ["/existing/non-git"] },
       }),
     );
   });

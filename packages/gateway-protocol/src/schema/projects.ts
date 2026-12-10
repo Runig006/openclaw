@@ -36,8 +36,22 @@ export const ProjectRecordSchema = closedObject({
       description: "Repository origin URL; included only for callers holding operator.write.",
     }),
   ),
-  source: Type.String({ enum: ["workspace", "registered", "cloned"] }),
+  source: Type.String({ enum: ["workspace", "registered", "cloned", "device"] }),
   agentId: Type.Optional(NonEmptyString),
+  deviceId: Type.Optional(
+    Type.String({
+      minLength: 1,
+      description: "Paired device that owns a device project; included only for operator.write.",
+    }),
+  ),
+  paths: Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), {
+      minItems: 1,
+      maxItems: 64,
+      description:
+        "Device project folders, first one is where sessions start; included only for operator.write.",
+    }),
+  ),
 });
 
 export const ProjectRecentProjectSchema = closedObject({
@@ -132,10 +146,21 @@ export const ProjectsListResultSchema = closedObject({
   ),
 });
 
-export const ProjectsRegisterParamsSchema = closedObject({
-  path: NonEmptyString,
-  name: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-});
+export const ProjectsRegisterParamsSchema = Type.Union([
+  closedObject({
+    path: NonEmptyString,
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+  }),
+  // A device project: existing folders on one paired device, with or without Git.
+  closedObject({
+    deviceId: NonEmptyString,
+    paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), {
+      minItems: 1,
+      maxItems: 64,
+    }),
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+  }),
+]);
 export const ProjectsRegisterResultSchema = ProjectRecordSchema;
 
 export const ProjectsAddParamsSchema = closedObject({

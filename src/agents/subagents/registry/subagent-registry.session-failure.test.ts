@@ -79,7 +79,7 @@ it.each(["error", "timeout"] as const)(
       );
       const notice = {
         customType: "run-failed-before-reply",
-        content: "Your request couldn't be completed.",
+        content: expect.stringMatching(/^Your request couldn't be completed: /u),
         display: true,
         details: {
           runId: record.runId,

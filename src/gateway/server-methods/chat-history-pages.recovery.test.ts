@@ -167,7 +167,7 @@ describe("historical page recovery context", () => {
         ).toEqual([
           {
             runId: "recovered-run",
-            summary: "Your request couldn't be completed.",
+            summary: expect.stringMatching(/^Your request couldn't be completed: /u),
           },
         ]);
         expect(settled.messages[1]).toMatchObject({ content: partial.content });

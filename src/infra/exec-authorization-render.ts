@@ -148,7 +148,9 @@ function replacementForCandidate(params: {
   const shouldRewrite =
     params.mode === "enforced"
       ? params.satisfiedBy !== "safeBuiltins"
-      : params.satisfiedBy === "safeBins" || params.satisfiedBy === "inlineChain";
+      : params.satisfiedBy === "safeBins" ||
+        params.satisfiedBy === "rootBound" ||
+        params.satisfiedBy === "inlineChain";
   if (!shouldRewrite) {
     return null;
   }
@@ -156,7 +158,10 @@ function replacementForCandidate(params: {
   if (!plannedArgv) {
     return { ok: false, reason: "segment execution plan unavailable" };
   }
-  if (params.satisfiedBy === "safeBins" && hasArgumentShellExpansionSource(params.candidate)) {
+  if (
+    (params.satisfiedBy === "safeBins" || params.satisfiedBy === "rootBound") &&
+    hasArgumentShellExpansionSource(params.candidate)
+  ) {
     return { ok: false, reason: "shell expansion in safe-bin arguments" };
   }
   if (params.mode === "enforced" && params.candidate.transport.kind === "shell-wrapper") {
@@ -176,7 +181,7 @@ function replacementForCandidate(params: {
   }
   const renderedExecutable = renderBareShellToken(executable);
   if (
-    params.satisfiedBy === "safeBins" &&
+    (params.satisfiedBy === "safeBins" || params.satisfiedBy === "rootBound") &&
     params.candidate.transport.kind === "shell-wrapper" &&
     renderedExecutable !== executable
   ) {

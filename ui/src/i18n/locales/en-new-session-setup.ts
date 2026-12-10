@@ -15,14 +15,21 @@ const enNewSessionSetup = {
       "Work in place on the selected device. Files aren’t copied to this computer.",
     deviceFolderPath: "Absolute path on device",
     deviceFolderPathPlaceholder: "/path/to/existing/folder",
+    deviceProjectNew: "New project on {device}",
+    deviceProjectDescription:
+      "A named project made of existing folders on this device, with or without Git.",
+    deviceProjectName: "Project name",
+    deviceProjectNamePlaceholder: "Name (defaults to the first folder)",
+    deviceProjectFolders: "Folders, one per line",
+    deviceProjectFoldersPlaceholder: "/path/to/project\n/path/to/related-repo",
+    deviceProjectCreate: "Create project",
+    deviceProjectSub: "{device} · {count} folders",
     deviceFolderUnavailable:
       "This device can’t use an existing folder right now. Check its connection and session hosting, or choose another workspace.",
     deviceFolderRuntimeUnsupported:
       "This model can’t work in an existing device folder. Choose an OpenClaw model or another workspace; your folder path is kept.",
     deviceFolderPathRequired:
       "Enter an absolute path to an existing folder on the selected device.",
-    deviceFolderAttachmentsUnsupported:
-      "Existing device folders can’t receive attachments. Remove them, or choose another workspace.",
     requiredWorkerHint: "Say what you’d like to work on.",
     requiredWorker: "Device",
     requiredWorkerUnavailable: runtime.requiredWorkerUnavailable,

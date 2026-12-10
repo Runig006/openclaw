@@ -159,10 +159,10 @@ describe("DraftSubmissionFlow submit gates", () => {
       createParams: {
         agentId: "main",
         message: "",
-        deviceFolder: { deviceId: "runner", path: "/srv/project" },
+        deviceFolder: { deviceId: "runner", paths: ["/srv/project"] },
       },
     });
-    expect(place.deviceFolder).toEqual({ deviceId: "runner", path: "/srv/project" });
+    expect(place.deviceFolder).toEqual({ deviceId: "runner", paths: ["/srv/project"] });
     // The pending session itself can hold the device's only slot.
     freeSlots = 0;
     await gateway.refreshCloudProfiles();

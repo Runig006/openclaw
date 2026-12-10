@@ -165,7 +165,7 @@ export function NewSessionPlaceControls(props: {
       !browser.projectId,
     );
     const projectState = resolveProjectChip({
-      folder: place.deviceFolder?.path ?? place.folder,
+      folder: place.deviceFolder?.paths[0] ?? place.folder,
       workspace: workspacePath,
       projectId: browser.projectId,
       selectedRemoteProject: browser.remoteProject,

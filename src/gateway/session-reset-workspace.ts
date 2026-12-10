@@ -29,6 +29,8 @@ export function buildResetWorkspaceFields(
     repositoryWorkspaceId:
       preparedLifecycle?.repositoryWorkspaceId ?? currentEntry?.repositoryWorkspaceId,
     // Placement can be retired by reset; the logical chat must still stay on its device.
-    deviceFolder: currentEntry?.deviceFolder ? { ...currentEntry.deviceFolder } : undefined,
+    deviceFolder: currentEntry?.deviceFolder
+      ? { ...currentEntry.deviceFolder, paths: [...currentEntry.deviceFolder.paths] }
+      : undefined,
   };
 }

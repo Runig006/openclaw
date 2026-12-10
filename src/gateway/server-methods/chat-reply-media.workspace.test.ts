@@ -267,7 +267,7 @@ describe("WebChat reply media workspace ownership", () => {
         ...(owner === "exec-node" ? { execNode: "remote-node" } : {}),
         ...(owner === "repository" ? { repositoryWorkspaceId: "remote-project" } : {}),
         ...(owner === "device-folder"
-          ? { deviceFolder: { deviceId: "paired-device", path: remoteWorkspace } }
+          ? { deviceFolder: { deviceId: "paired-device", paths: [remoteWorkspace] } }
           : {}),
       };
       if (owner === "rootless-cloud") {

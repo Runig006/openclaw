@@ -385,7 +385,7 @@ it("does not interpret execNode session paths as Gateway-local image paths", asy
 });
 it("keeps device-folder Full Access off Gateway-local image paths", async () => {
   entry.permissionMode = "full";
-  entry.deviceFolder = { deviceId: "paired-device", path: project };
+  entry.deviceFolder = { deviceId: "paired-device", paths: [project] };
   const source = await image();
   for (const options of [{}, { allow: true }]) {
     await expectMetadata(source, { available: false, code: "blocked-local-file" }, options);

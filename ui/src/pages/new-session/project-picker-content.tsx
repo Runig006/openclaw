@@ -62,7 +62,7 @@ function ProjectRowIcon(props: Parameters<typeof ProjectIcon>[0]) {
 }
 
 function DevicePathEntry(props: ProjectChipProps) {
-  const [path, setPath] = createSignal(() => props.params.place.deviceFolder?.path ?? "");
+  const [path, setPath] = createSignal(() => props.params.place.deviceFolder?.paths[0] ?? "");
   const canUse = () =>
     isAbsolutePath(path().trim()) &&
     props.params.place.deviceFolderAvailable &&
@@ -103,6 +103,88 @@ function DevicePathEntry(props: ProjectChipProps) {
         </button>
         <button type="submit" class="new-session-page__browser-use" disabled={!canUse()}>
           {t("newSession.browserUse")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+//Capri: Creates a device project: a name and one or more existing folders on the selected device.
+function DeviceProjectEntry(props: ProjectChipProps) {
+  const [name, setName] = createSignal("");
+  const [folders, setFolders] = createSignal(
+    () => props.params.place.deviceFolder?.paths.join("\n") ?? "",
+  );
+  const paths = () =>
+    folders()
+      .split("\n")
+      .map((folder) => folder.trim())
+      .filter(Boolean);
+  const canCreate = () =>
+    paths().length > 0 &&
+    paths().every((folder) => isAbsolutePath(folder)) &&
+    props.params.place.deviceFolderAvailable &&
+    !props.params.place.browser.deviceProjectSaving &&
+    !props.params.submitting &&
+    !props.params.pendingPlacement;
+  return (
+    <form
+      data-chat-autotype-exempt
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!canCreate()) {
+          return;
+        }
+        const place = props.params.place;
+        const id = await place.browser.registerDeviceProject({
+          deviceId: place.deviceId,
+          paths: paths(),
+          name: name().trim() || undefined,
+        });
+        if (id) {
+          place.selectDeviceProject(id);
+          props.params.onChange();
+        }
+      }}
+    >
+      <label class="new-session-page__device-path-entry">
+        <span>{t("newSession.deviceProjectName")}</span>
+        <input
+          type="text"
+          class="input"
+          value={name()}
+          placeholder={t("newSession.deviceProjectNamePlaceholder")}
+          ref={(node) => {
+            if (props.focus) {
+              props.focus.path = node;
+            }
+          }}
+          onInput={(event) => setName(event.currentTarget.value)}
+        />
+      </label>
+      <label class="new-session-page__device-path-entry">
+        <span>{t("newSession.deviceProjectFolders")}</span>
+        <textarea
+          class="input"
+          rows={4}
+          value={folders()}
+          placeholder={t("newSession.deviceProjectFoldersPlaceholder")}
+          onInput={(event) => setFolders(event.currentTarget.value)}
+        />
+      </label>
+      <Show when={props.params.place.browser.deviceProjectError}>
+        {(error) => <div class="new-session-page__menu-note">{error()}</div>}
+      </Show>
+      <div class="new-session-page__browser-actions">
+        <button
+          type="button"
+          class="new-session-page__browser-register"
+          onClick={() => props.params.place.browser.showRoot()}
+        >
+          {t("common.back")}
+        </button>
+        <button type="submit" class="new-session-page__browser-use" disabled={!canCreate()}>
+          {t("newSession.deviceProjectCreate")}
         </button>
       </div>
     </form>
@@ -339,7 +421,9 @@ export function ProjectPickerContent(props: ProjectChipProps) {
 
   return (
     <>
-      {props.params.place.browser.devicePathEntryOpen ? (
+      {props.params.place.browser.newDeviceProjectOpen ? (
+        <DeviceProjectEntry {...props} />
+      ) : props.params.place.browser.devicePathEntryOpen ? (
         <DevicePathEntry {...props} />
       ) : props.params.place.browser.browserOpen ? (
         <PlaceBrowser
@@ -433,9 +517,28 @@ export function ProjectPickerContent(props: ProjectChipProps) {
                     view().deviceBrowse
                       ? props.params.place.browser.selectDeviceBrowser(
                           props.params.place.deviceId,
-                          props.params.place.deviceFolder?.path.trim() || undefined,
+                          props.params.place.deviceFolder?.paths[0]?.trim() || undefined,
                         )
                       : props.params.place.browser.enterDevicePath(props.params.place.deviceId),
+                }}
+                submitting={props.params.submitting || props.params.pendingPlacement}
+              />
+            ) : undefined}
+            {/* Capri: projects.register is admin-only, like registering a Gateway folder. */}
+            {props.params.place.deviceFolderAvailable &&
+            props.params.place.isAdmin() &&
+            !view().query ? (
+              <SessionMenuItem
+                item={{
+                  value: "device-project-new",
+                  label: t("newSession.deviceProjectNew", { device: view().deviceLabel }),
+                  icon: deviceFolderIcon,
+                  title: t("newSession.deviceProjectDescription"),
+                  checked: false,
+                  hasSubmenu: true,
+                  keepOpen: true,
+                  onSelect: () =>
+                    props.params.place.browser.openNewDeviceProject(props.params.place.deviceId),
                 }}
                 submitting={props.params.submitting || props.params.pendingPlacement}
               />
@@ -548,6 +651,31 @@ export function ProjectPickerContent(props: ProjectChipProps) {
                   }
                 >
                   {(project) => {
+                    //Capri: Device projects open their folders on their device, without Git.
+                    if (project().source === "device") {
+                      const device = props.params.place
+                        .devices()
+                        .find((candidate) => candidate.deviceId === project().deviceId);
+                      const count = project().paths?.length ?? 0;
+                      return (
+                        <SessionMenuItem
+                          item={{
+                            value: `project:${project().id}`,
+                            label: project().displayName,
+                            icon: deviceFolderIcon,
+                            sub: t("newSession.deviceProjectSub", {
+                              device: device?.label ?? project().deviceId ?? "",
+                              count: String(count),
+                            }),
+                            checked: props.params.place.selectedDeviceProjectId === project().id,
+                            disabled: device?.selectable !== true,
+                            title: project().paths?.join("\n"),
+                            onSelect: () => props.params.place.selectDeviceProject(project().id),
+                          }}
+                          submitting={props.params.submitting}
+                        />
+                      );
+                    }
                     const icon = (
                       <ProjectRowIcon context={props.params.context} projectId={project().id} />
                     );

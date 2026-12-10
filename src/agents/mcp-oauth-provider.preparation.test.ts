@@ -87,6 +87,42 @@ it.each(["acknowledged", "uncertain"] as const)(
   },
 );
 
+//Capri: A configured pre-registered client replaces the stored dynamic registration.
+it("returns a configured pre-registered client instead of stored registration", async () => {
+  const redirectUrl = original.redirectUrl;
+  read.mockResolvedValue({
+    ...original,
+    clientInformation: { client_id: "dynamic-client", redirect_uris: [redirectUrl] },
+  });
+  const issuer = "https://issuer.example.test";
+  const secretProvider = await createMcpOAuthClientProvider({
+    ...providerParams,
+    config: { clientId: "preregistered-client", clientSecret: "preregistered-secret" },
+  });
+  await expect(secretProvider.clientInformation({ issuer })).resolves.toEqual({
+    client_id: "preregistered-client",
+    client_secret: "preregistered-secret",
+    redirect_uris: [redirectUrl],
+    issuer,
+  });
+  expect(secretProvider.clientMetadata).toMatchObject({
+    token_endpoint_auth_method: "client_secret_post",
+  });
+
+  const publicProvider = await createMcpOAuthClientProvider({
+    ...providerParams,
+    config: { clientId: "preregistered-client" },
+  });
+  const publicInformation = await publicProvider.clientInformation({ issuer });
+  expect(publicInformation).toEqual({
+    client_id: "preregistered-client",
+    redirect_uris: [redirectUrl],
+    issuer,
+  });
+  expect(publicInformation).not.toHaveProperty("client_secret");
+  expect(publicProvider.clientMetadata).toMatchObject({ token_endpoint_auth_method: "none" });
+});
+
 it("rejects tokens when its login lifecycle ends during a credential read", async () => {
   read.mockResolvedValueOnce(original);
   const controller = new AbortController();

@@ -118,7 +118,7 @@ export async function loadHeaderWorkspaceData(
   const loads: Promise<void>[] = [];
   // Same precedence as resolveChatPaneWorkspace/loadSessionFileRoot.
   const immediateRoot =
-    row.deviceFolder?.path ||
+    row.deviceFolder?.paths[0] ||
     (row.execNode ? row.execCwd?.trim() : undefined) ||
     row.spawnedWorkspaceDir?.trim() ||
     row.spawnedCwd?.trim() ||

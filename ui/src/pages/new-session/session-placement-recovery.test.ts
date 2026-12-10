@@ -333,7 +333,7 @@ describe("session placement recovery", () => {
         key: recovery.sessionKey,
         agentId: "cloud",
         message: "" as const,
-        deviceFolder: { deviceId: "runner", path: "/srv/project" },
+        deviceFolder: { deviceId: "runner", paths: ["/srv/project"] },
       },
     };
     expect(writeSessionPlacementRecovery(creating)).toBe(true);

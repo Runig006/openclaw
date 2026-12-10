@@ -26,6 +26,8 @@ export function createWorkerPlacementTools(params: {
   createApprovalTransport?: ExecToolDefaults["createApprovalTransport"];
   //Capri: Asks the Gateway operator before a file tool leaves the session folder.
   requestFileApproval?: OutsideRootApproval["request"];
+  //Capri: The session's other device folders, already validated by the node.
+  additionalWorkspaceRoots?: readonly string[];
 }) {
   // Workers have no node/sandbox execution transport; host approval grants are not portable.
   const execUnavailable =
@@ -52,6 +54,9 @@ export function createWorkerPlacementTools(params: {
     skillsSnapshot: params.skillsSnapshot,
     codingRoot: params.cwd,
     containmentRoot: params.containmentRoot,
+    ...(params.additionalWorkspaceRoots?.length
+      ? { additionalWorkspaceRoots: params.additionalWorkspaceRoots }
+      : {}),
     includeBaseCodingTools: true,
     shellTools: execUnavailable ? "patch-only" : "full",
     execDefaults: {

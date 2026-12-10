@@ -134,7 +134,7 @@ it.each<
   ["transcript", true],
   ["unknown", false],
   ["lifecycleRevision", false, { lifecycleRevision: "changed" }],
-  ["deviceFolder", false, { deviceFolder: { deviceId: "device", path: "/replacement" } }],
+  ["deviceFolder", false, { deviceFolder: { deviceId: "device", paths: ["/replacement"] } }],
   ["replacement-before-read", false],
   ["partial-participants", true, undefined, participantFacts],
   ["unknown-participants", false, undefined, { kind: "participants" }],

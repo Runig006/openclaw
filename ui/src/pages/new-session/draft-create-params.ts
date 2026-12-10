@@ -108,7 +108,14 @@ export function buildSelectedSessionCreateParams(
     ...(projectId ? { projectId } : {}),
     ...(projectGitUrl ? { projectGitUrl } : {}),
     ...(repository ? { repository: { ...repository } } : {}),
-    ...(deviceFolder ? { deviceFolder: { ...deviceFolder, path: deviceFolder.path.trim() } } : {}),
+    ...(deviceFolder
+      ? {
+          deviceFolder: {
+            ...deviceFolder,
+            paths: deviceFolder.paths.map((folder) => folder.trim()),
+          },
+        }
+      : {}),
     ...(customFolder ? { cwd: customFolder } : {}),
     ...(emptyWorkspace ? { worktree: true, worktreeSource: "empty" as const } : {}),
     ...(draft.worktree && !deviceFolder && !repository && !emptyWorkspace

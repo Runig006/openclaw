@@ -69,7 +69,7 @@ suite.define(() => {
   it("creates and dispatches an existing folder on exactly the selected capable device", () =>
     suite.withPage({ locale: "en-US", serviceWorkers: "block" }, async ({ page }) => {
       const sessionKey = "agent:main:existing-device-folder";
-      const deviceFolder = { deviceId: "paired-runner", path: "/srv/existing project" };
+      const deviceFolder = { deviceId: "paired-runner", paths: ["/srv/existing project"] };
       const { gateway, project, input, message, start } = await setup(page, {
         methodResponses: {
           "environments.list": { environments: [environment], profiles: [] },
@@ -106,7 +106,7 @@ suite.define(() => {
       await expect.poll(() => use.isDisabled()).toBe(true);
       await input.fill("relative/folder");
       await expect.poll(() => use.isDisabled()).toBe(true);
-      await input.fill(deviceFolder.path);
+      await input.fill(deviceFolder.paths[0]!);
       await use.click();
       await expect.poll(() => input.isVisible()).toBe(false);
       await expect.poll(() => start.isEnabled()).toBe(true);
@@ -120,14 +120,16 @@ suite.define(() => {
       expect(await gateway.getRequests("sessions.create")).toHaveLength(0);
       expect(await gateway.getRequests("sessions.dispatch")).toHaveLength(0);
       await selectModel("worker");
-      await expect.poll(() => project.getAttribute("aria-description")).toBe(deviceFolder.path);
+      await expect
+        .poll(() => project.getAttribute("aria-description"))
+        .toBe(deviceFolder.paths[0]!);
       await project.click();
       await folderChoice.click();
-      expect(await input.inputValue()).toBe(deviceFolder.path);
+      expect(await input.inputValue()).toBe(deviceFolder.paths[0]!);
       await input.fill("/not-applied");
       await page.keyboard.press("Escape");
       await expect.poll(() => input.isVisible()).toBe(false);
-      expect(await project.getAttribute("aria-description")).toBe(deviceFolder.path);
+      expect(await project.getAttribute("aria-description")).toBe(deviceFolder.paths[0]!);
       await expect.poll(() => start.isEnabled()).toBe(true);
       await start.click();
       const create = await gateway.waitForRequest("sessions.create");
@@ -218,7 +220,7 @@ suite.define(() => {
       await message.fill("Plan the catalog review.");
       await start.click();
       expect((await gateway.waitForRequest("sessions.create")).params).toMatchObject({
-        deviceFolder: { deviceId: "paired-runner", path: "/workspace/field-notes" },
+        deviceFolder: { deviceId: "paired-runner", paths: ["/workspace/field-notes"] },
       });
     }));
   it("offers device browsing only to admins", () =>
@@ -255,7 +257,7 @@ suite.define(() => {
     }));
   it("restores a pending device-folder create without changing its device or path", () =>
     suite.withPage({ locale: "en-US", serviceWorkers: "block" }, async ({ page }) => {
-      const deviceFolder = { deviceId: "paired-runner", path: "/srv/existing" };
+      const deviceFolder = { deviceId: "paired-runner", paths: ["/srv/existing"] };
       const { gateway, input, project, message, start } = await setup(page, {
         deferredMethods: ["sessions.create"],
         workspace: "/srv/gateway",
@@ -265,7 +267,7 @@ suite.define(() => {
         },
       });
       await page.locator('[data-value="device-folder"]').click();
-      await input.fill(deviceFolder.path);
+      await input.fill(deviceFolder.paths[0]!);
       await input.press("Enter");
       await message.fill("Keep this folder");
       await start.click();
@@ -277,7 +279,9 @@ suite.define(() => {
       }
       await page.reload();
       await gateway.waitForRequest("environments.list");
-      await expect.poll(() => project.getAttribute("aria-description")).toBe(deviceFolder.path);
+      await expect
+        .poll(() => project.getAttribute("aria-description"))
+        .toBe(deviceFolder.paths[0]!);
       await expect
         .poll(() => page.locator("#new-session-where-trigger").getAttribute("data-device-id"))
         .toBe(deviceFolder.deviceId);

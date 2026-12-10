@@ -47,7 +47,7 @@ it.each([
   ["autoLabel", "Device", null],
   ["displayName", "Device", null],
   ["contextBudgetStatus", contextBudgetStatusFixture(), null],
-  ["deviceFolder", { deviceId: "paired-device", path: "/home/example/project" }, null],
+  ["deviceFolder", { deviceId: "paired-device", paths: ["/home/example/project"] }, null],
 ] as const)("publishes and clears %s in subscribed snapshots", (field, value, cleared) => {
   const previous = snapshot({ [field]: value });
   expect(previous).toHaveProperty(field, value);

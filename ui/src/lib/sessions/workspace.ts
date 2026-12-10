@@ -39,7 +39,8 @@ export function resolveSessionWorkspace(params: {
     return { root: null, label: null };
   }
   if (row.deviceFolder) {
-    return { root: row.deviceFolder.path, label: pathBasename(row.deviceFolder.path) };
+    const root = row.deviceFolder.paths[0] ?? "";
+    return { root, label: pathBasename(root) };
   }
   if (row.repositoryWorkspaceId) {
     return {

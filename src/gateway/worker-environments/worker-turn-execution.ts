@@ -45,6 +45,7 @@ import { prepareWorkerExecApproval } from "./worker-exec-approval.js";
 import type { WorkerGatewayToolRuntime } from "./worker-gateway-tool-contract.js";
 import { createWorkerGatewayToolRuntime } from "./worker-gateway-tool-runtime.js";
 import { bindWorkerGitHubTurn } from "./worker-github-binding.js";
+import { pinWorkerBrowserToolsToNode } from "./worker-node-browser-tool.js";
 import { createWorkerReplyMedia } from "./worker-reply-media.js";
 import { resolveWorkerToolAuthority } from "./worker-tool-authority.js";
 import { releaseClaimIfOwned, waitForTurnOperation } from "./worker-turn-admission.js";
@@ -485,8 +486,12 @@ export async function executeWorkerTurn(
                     );
                   }
                 }
+                //Capri: Without a placement browser, a node session drives its own node's browser.
+                const nodeBrowserTools = desktop.browser
+                  ? prepared
+                  : pinWorkerBrowserToolsToNode(prepared, environment.nodeDeviceId);
                 return filterWorkerPlacementTools(
-                  applyEmbeddedAttemptToolsAllow(prepared, turn.toolsAllow),
+                  applyEmbeddedAttemptToolsAllow(nodeBrowserTools, turn.toolsAllow),
                   new Set(placementTools.map((tool) => tool.name)),
                   launchToolNames,
                 );
@@ -693,6 +698,10 @@ export async function executeWorkerTurn(
               prompt: media.prompt,
               suppressPromptTranscript: true,
               workspaceDir: placement.remoteWorkspaceDir,
+              ...(params.workspace.kind === "device-folder" &&
+              params.workspace.additionalRoots?.length
+                ? { additionalWorkspaceRoots: params.workspace.additionalRoots }
+                : {}),
               ...(githubGrant ? { github: githubGrant.binding } : {}),
               ...(skillResources ? { skillResources } : {}),
               ...(turn.permissionMode

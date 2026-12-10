@@ -2,6 +2,7 @@ import path from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { ProjectRecent } from "../../../packages/gateway-protocol/src/index.js";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { resolveStateDir } from "../../config/paths.js";
 import {
   replaceSessionEntry,
   replaceSessionEntrySync,
@@ -85,6 +86,30 @@ test("folder recents skip agent-spawned helper sessions", async () => {
   const usedSessions = new Set<string>();
   expect(await listProjectRecents(candidates, [], usedSessions)).toEqual([folderRecent("app")]);
   expect([...usedSessions]).toEqual(["agent:main:dashboard:parent"]);
+});
+
+test("folder recents hide throwaway New workspace sources", async () => {
+  const emptySource = path.join(resolveStateDir(), "worktree-sources", "empty", "abc", "workspace");
+  const candidates = [
+    {
+      key: "agent:main:dashboard:empty",
+      agentId: "main",
+      entry: {
+        sessionId: "empty",
+        updatedAt: 2,
+        worktree: { id: "wt", branch: "openclaw/x", repoRoot: emptySource },
+        spawnedCwd: "/state/worktrees/x",
+      },
+    },
+    {
+      key: "agent:main:dashboard:app",
+      agentId: "main",
+      entry: { sessionId: "app", updatedAt: 1, spawnedCwd: "/work/app" },
+    },
+  ];
+  const usedSessions = new Set<string>();
+  expect(await listProjectRecents(candidates, [], usedSessions)).toEqual([folderRecent("app")]);
+  expect([...usedSessions]).toEqual(["agent:main:dashboard:app"]);
 });
 
 test("projects.list returns only the caller's deterministic resolved recents", async () => {

@@ -7,6 +7,10 @@ import type { WorkerToolSurface } from "../../packages/gateway-protocol/src/sche
 import type { WorkerInferenceStartParams } from "../../packages/gateway-protocol/src/schema/worker-inference.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { ExecApprovalsFile } from "../infra/exec-approvals.js";
+import {
+  resetWorkerNodeExecAllowlistForTest,
+  WORKER_NODE_EXEC_ALLOWLIST_ENV,
+} from "../infra/exec-node-allowlist-carrier.js";
 import * as logger from "../logger.js";
 import type { WorkerLaunchDescriptor } from "./launch-descriptor.js";
 import { runWorkerDescriptor } from "./worker.runtime.js";
@@ -37,6 +41,46 @@ type WorkerPermissionFixture = {
 };
 
 export function registerWorkerPermissionTests({ setup }: WorkerPermissionFixture) {
+  //Capri: The node carries its manual allowlist into the worker, whose own state starts empty.
+  it.skipIf(process.platform === "win32")(
+    "runs node-allowlisted commands without asking and still asks on misses",
+    async () => {
+      const allowed = "ls";
+      const missed = "/bin/echo worker-runtime-miss";
+      const { gateway, launch } = await setup({
+        inferencePlans: [
+          { toolName: "exec", toolCallId: "allowed-exec", args: { command: allowed } },
+          { toolName: "exec", toolCallId: "missed-exec", args: { command: missed } },
+          "text",
+        ],
+        execApprovalDecision: "deny",
+      });
+      launch.assignment.toolAuthority.exec = {
+        host: "gateway",
+        mode: "ask",
+        security: "allowlist",
+        ask: "on-miss",
+      };
+      resetWorkerNodeExecAllowlistForTest();
+      process.env[WORKER_NODE_EXEC_ALLOWLIST_ENV] = JSON.stringify([{ pattern: "ls" }]);
+      try {
+        await expect(runWorkerDescriptor(launch)).resolves.toMatchObject({ status: "completed" });
+      } finally {
+        delete process.env[WORKER_NODE_EXEC_ALLOWLIST_ENV];
+        resetWorkerNodeExecAllowlistForTest();
+      }
+      const allowedResult = gateway.messages.find(
+        (message) => message.role === "toolResult" && message.toolCallId === "allowed-exec",
+      );
+      expect(allowedResult).toMatchObject({ details: { status: "completed", exitCode: 0 } });
+      expect(
+        gateway.execApprovalRequests.map((request) =>
+          request.operation === "review" ? request.binding.command : request.operation,
+        ),
+      ).toEqual([missed]);
+    },
+  );
+
   it.skipIf(process.platform === "win32")(
     "routes automatic exec review through the admitted worker connection",
     async () => {

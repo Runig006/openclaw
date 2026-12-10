@@ -1,5 +1,6 @@
 import { normalizeOptionalAgentRuntimeId } from "../agents/agent-runtime-id.js";
 import { prepareInitialAssistantTranscript } from "../config/sessions/session-accessor.sqlite-transcript-message-append.js";
+import { sameSessionDeviceFolder } from "../config/sessions/session-device-folder-shape.js";
 import { SESSION_TOTAL_TOKENS_VERSION, type SessionEntry } from "../config/sessions/types.js";
 import {
   AGENT_HARNESS_SESSION_KEY_RESERVED_MESSAGE,
@@ -73,8 +74,7 @@ export function validateFreshSessionConstraints(input: FreshSessionConstraints) 
   if (
     params.deviceFolder &&
     existingEntry !== undefined &&
-    (existingEntry.deviceFolder?.deviceId !== params.deviceFolder.deviceId ||
-      existingEntry.deviceFolder.path !== params.deviceFolder.path)
+    !sameSessionDeviceFolder(existingEntry.deviceFolder, params.deviceFolder)
   ) {
     return invalidSessionRequest("device folder requires a new session or its original folder");
   }

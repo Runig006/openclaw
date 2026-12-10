@@ -314,7 +314,7 @@ describe("resolveChannelSessionInfo", () => {
 
 it("displays device folder provenance instead of stale Gateway workspace metadata", () => {
   const row = {
-    deviceFolder: { deviceId: "build-runner", path: "/srv/existing" },
+    deviceFolder: { deviceId: "build-runner", paths: ["/srv/existing"] },
     spawnedCwd: "/gateway/stale",
     worktree: { repoRoot: "/gateway/stale", branch: "main" },
   };

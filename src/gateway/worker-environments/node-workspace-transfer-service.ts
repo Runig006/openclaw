@@ -4,6 +4,7 @@ import path from "node:path";
 import { resolveStateDir } from "../../config/paths.js";
 import { generateSecureToken } from "../../infra/secure-random.js";
 import { KeyedAsyncQueue } from "../../plugin-sdk/keyed-async-queue.js";
+import { DEVICE_FOLDER_MANIFEST_REF } from "../../worker/device-folder.js";
 import type { NodeWorkspaceTransferHttpRoute } from "./node-workspace-transfer-http-contract.js";
 import {
   isNodeWorkspaceTransferOwnerCurrent,
@@ -365,6 +366,16 @@ export function createNodeWorkspaceTransferService(options: {
       replaceContext({ ...params, kind: "repository" }),
 
     prepareSync: (params: SyncPreparation) => replaceContext({ ...params, kind: "sync" }),
+
+    //Capri: Device folders never sync; this context only carries attachment downloads.
+    // The node still refuses every other transfer for a device folder.
+    prepareDeviceFolderAttachments: (params: TransferPreparation) =>
+      replaceContext({
+        ...params,
+        kind: "repository",
+        baseCommit: "",
+        baseManifestRef: DEVICE_FOLDER_MANIFEST_REF,
+      }),
 
     prepareUpload(
       environmentId: string,

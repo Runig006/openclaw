@@ -323,8 +323,8 @@ it("sends a generic approval link only to currently authorized visible bindings"
     subscriptions: [allowed],
     payload: {
       ...notificationPayload(record.id),
-      title: "OpenClaw approval requested",
-      body: "Open OpenClaw to review this request.",
+      title: "OpenClaw pide aprobación",
+      body: "Abre OpenClaw para revisar la petición.",
       url: "approve/exec%3Aapproval.1#gatewayUrl=wss%3A%2F%2Fgateway.example.test%2Foperator",
     },
     deliveryOptions: deliveryOptions(60),
@@ -349,11 +349,33 @@ it("sanitizes identified approval labels without changing agent filters", async 
 
   expectSend({
     payload: expect.objectContaining({
-      title: "Phone\\u{202E} · OpenClaw approval requested",
-      body: "Open OpenClaw to review an approval for agent\\u{A}\\u{202E}.",
+      title: "Phone\\u{202E} · OpenClaw pide aprobación",
+      body: "Abre OpenClaw para revisar una aprobación de agent\\u{A}\\u{202E}.",
     }),
   });
   expect(record.request.agentId).toBe(agentId);
+});
+
+//Capri: The agent identity name replaces OpenClaw in the approval title outside the private level.
+it("names the agent in identified approval titles", async () => {
+  const record = createRecord("exec:named", { command: "echo ok", agentId: "research" });
+  const subscription = boundSubscription("browser-device", null, { detailLevel: "identified" });
+  bindSubscriptions(subscription);
+  mocks.pairings.mockReturnValue({
+    paired: [pairedOperator("browser-device", ["operator.admin"])],
+  });
+  mocks.send.mockResolvedValue([{ ok: true, subscriptionId: subscription.subscriptionId }]);
+  const delivery = await createDelivery(() => ({
+    agents: { entries: { research: { identity: { name: "Capri" } } } },
+  }));
+  await expect(delivery.handleRequested(record)).resolves.toBe(true);
+
+  expectSend({
+    payload: expect.objectContaining({
+      title: "Capri pide aprobación",
+      body: "Abre OpenClaw para revisar una aprobación de Capri.",
+    }),
+  });
 });
 
 it("requires a current role policy for each binding", async () => {
@@ -475,8 +497,8 @@ it.each(["ambiguous", "successful"] as const)(
       subscriptions: [retained],
       payload: {
         ...notificationPayload(record.id),
-        title: "OpenClaw approval updated",
-        body: "This approval is no longer pending.",
+        title: "Aprobación actualizada",
+        body: "Esta aprobación ya no está pendiente.",
       },
       deliveryOptions: { ...deliveryOptions(300), topic },
     });
@@ -553,7 +575,7 @@ it.each([
         expect.objectContaining({
           subscriptions: [delivered],
           payload: expect.objectContaining({
-            title: "OpenClaw approval updated",
+            title: "Aprobación actualizada",
             tag: `openclaw-approval-${record.id}`,
           }),
         }),

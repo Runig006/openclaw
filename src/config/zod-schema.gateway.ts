@@ -158,6 +158,8 @@ export const GatewayConfigSchema = z
           })
           .optional(),
         nativeGitHubSearch: z.boolean().optional(),
+        //Capri: GitHub repository suggestions in the project picker; off unless set to true.
+        remoteSearch: z.boolean().optional(),
       })
       .optional(),
     controlUi: z

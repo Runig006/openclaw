@@ -35,7 +35,9 @@ const row = json.object({
   spawnedCwd: text,
   execNode: text,
   execCwd: text,
-  deviceFolder: json.optional(json.object({ deviceId: json.text, path: json.text })),
+  deviceFolder: json.optional(
+    json.object({ deviceId: json.text, paths: json.array(json.text, 64) }),
+  ),
   worktree: json.optional(json.object({ id: json.text, branch: json.text, repoRoot: json.text })),
   repository: json.optional(json.object({ url: json.text, ref: text, branch: json.text })),
   thinkingLevel: text,

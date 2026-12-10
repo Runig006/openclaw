@@ -6,10 +6,16 @@ import {
   readErrorName,
 } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+//Capri: Truncates the detailed agent-finished reply text.
+import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { buildControlUiSessionPath } from "@openclaw/session-url-contract";
 import type { WebPushNotificationCategory } from "../../packages/gateway-protocol/src/schema/push.js";
+//Capri: Reads the agent display name for the notification title.
+import { resolveMutableAgentEntry } from "../agents/agent-scope-config.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createCronExecutionId } from "../cron/run-id.js";
+//Capri: Sanitizes the detailed agent-finished reply text.
+import { sanitizeExecApprovalDisplayText } from "../infra/exec-approval-text-sanitize.js";
 import {
   isWebPushQuietHours,
   normalizeWebPushDisplayLabel,
@@ -22,6 +28,8 @@ import {
   type BoundWebPushSubscription,
 } from "../infra/push-web.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
+//Capri: Reads the reply text of the agent-finished push.
+import { extractAssistantPhaseText } from "../shared/chat-message-content.js";
 import { isTranscriptOnlyOpenClawAssistantMessage } from "../shared/transcript-only-openclaw-assistant.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import { QUESTIONS_SCOPE } from "./method-scopes.js";
@@ -45,8 +53,12 @@ const log = createSubsystemLogger("gateway/web-push");
 type EventNotification = {
   category: WebPushNotificationCategory;
   title: string;
+  //Capri: Title with the agent display name, used outside the private level.
+  namedTitle?: (agentName: string) => string;
   body: string;
   identifiedBody?: string;
+  //Capri: Reply text for devices on the detailed level.
+  detailedBody?: string;
   tag: string;
   path?: string;
 };
@@ -62,6 +74,15 @@ export type HumanMentionWebPush = {
   isCurrent: () => boolean;
 };
 
+//Capri: Collapses line breaks before sanitizing, so they do not print as \u{A} escapes; cuts first so a huge reply never hits the oversized marker.
+function readAgentFinishedReplyText(message: unknown): string | undefined {
+  const reply = extractAssistantPhaseText(message) ?? "";
+  const collapsed = reply.replace(/\s+/gu, " ");
+  const shortened = truncateUtf16Safe(collapsed.trim(), 150);
+  const text = sanitizeExecApprovalDisplayText(shortened).trim();
+  return text ? truncateUtf16Safe(text, 150) : undefined;
+}
+
 function resolveEventWebPushNotification(
   event: string,
   payload: unknown,
@@ -75,8 +96,10 @@ function resolveEventWebPushNotification(
     const questionId = normalizeOptionalString(value.id);
     return {
       category: "agent-question",
-      title: "OpenClaw needs an answer",
-      body: "An agent has a question for you.",
+      //Capri: Spanish copy; the agent name goes in the title when the device may show it.
+      title: "OpenClaw necesita una respuesta",
+      namedTitle: (agentName) => `${agentName} necesita una respuesta`,
+      body: "Un agente tiene una pregunta para ti.",
       tag: `openclaw-question-${id}`,
       ...(questionId ? { path: `ask/${encodeURIComponent(questionId)}` } : {}),
     };
@@ -88,10 +111,16 @@ function resolveEventWebPushNotification(
     !isTranscriptOnlyOpenClawAssistantMessage(value.message)
   ) {
     const runId = normalizeWebPushDisplayLabel(value.runId) ?? "finished";
+    //Capri: The final reply, cleaned for the detailed level.
+    const detailedBody = readAgentFinishedReplyText(value.message);
     return {
       category: "agent-finished",
-      title: "OpenClaw agent finished",
-      body: "An agent completed its response.",
+      //Capri: Spanish copy; the agent name goes in the title when the device may show it.
+      title: "OpenClaw ha terminado",
+      namedTitle: (agentName) => `${agentName} ha terminado`,
+      body: "Un agente ha terminado de responder.",
+      //Capri: The reply text replaces the fixed body on detailed devices only.
+      ...(detailedBody ? { detailedBody } : {}),
       tag: `openclaw-agent-finished-${runId}`,
     };
   }
@@ -116,9 +145,10 @@ function resolveEventWebPushNotification(
     }
     return {
       category: "scheduled-task-failed",
-      title: "OpenClaw scheduled task failed",
-      body: "A scheduled task needs attention.",
-      ...(jobName ? { identifiedBody: `${jobName} needs attention.` } : {}),
+      //Capri: Spanish copy.
+      title: "Ha fallado una tarea programada",
+      body: "Una tarea programada necesita atención.",
+      ...(jobName ? { identifiedBody: `${jobName} necesita atención.` } : {}),
       tag: `openclaw-cron-failed-${jobTag}`,
       path: `automations${query.size ? `?${query}` : ""}`,
     };
@@ -190,6 +220,10 @@ export function createEventWebPushDelivery(
           // Only an unambiguous session can be matched against one device's viewer declarations.
           const viewedSessionKey = sessionKeys.length === 1 ? sessionKeys[0] : undefined;
           const agentLabel = normalizeWebPushDisplayLabel(agentId);
+          //Capri: The configured identity name (e.g. Capri), not the agent id.
+          const agentName = agentId
+            ? normalizeWebPushDisplayLabel(resolveMutableAgentEntry(cfg, agentId)?.identity?.name)
+            : undefined;
           const agentIcon = currentWebPushAgentIcon(cfg, preparedIcon);
           const groups = new Map<
             string,
@@ -239,6 +273,11 @@ export function createEventWebPushDelivery(
               // This device already shows the reply; other devices and categories still notify.
               continue;
             }
+            //Capri: Detailed devices get the reply text; identified and private keep the fixed body.
+            const baseBody =
+              preferences.detailLevel === "detailed"
+                ? (notification.detailedBody ?? notification.body)
+                : notification.body;
             let identifiedBody = notification.identifiedBody;
             if (
               notification.category === "agent-finished" &&
@@ -259,16 +298,23 @@ export function createEventWebPushDelivery(
                 entry?.sessionId === authorized?.entry.sessionId ? entry?.label : undefined,
               );
               if (completionLabel) {
-                identifiedBody = `${completionLabel}: ${notification.body}`;
+                //Capri: The completion label prefixes the base text, reply text included.
+                identifiedBody = `${completionLabel}: ${baseBody}`;
               }
             }
             const prefix = preferences.label ? `${preferences.label} · ` : "";
-            const title = `${prefix}${notification.title}`;
+            //Capri: Private devices keep the generic title; the others name the agent.
+            const namedTitle =
+              preferences.detailLevel !== "private" && agentName && notification.namedTitle
+                ? notification.namedTitle(agentName)
+                : undefined;
+            const title = `${prefix}${namedTitle ?? notification.title}`;
             const body =
               preferences.detailLevel === "private"
                 ? notification.body
                 : (identifiedBody ??
-                  (agentLabel ? `${agentLabel}: ${notification.body}` : notification.body));
+                  //Capri: Label-prefixed base text, so detailed devices get the reply; no prefix when the title already names the agent.
+                  (agentLabel && !namedTitle ? `${agentLabel}: ${baseBody}` : baseBody));
             const icon = preferences.detailLevel === "private" ? undefined : agentIcon;
             const key = JSON.stringify({ title, body, icon });
             const group = groups.get(key) ?? { title, body, icon, subscriptions: [] };
@@ -344,15 +390,16 @@ export function createEventWebPushDelivery(
       }
     },
     deliverMention(this: void, mention: HumanMentionWebPush): void {
-      const senderLabel = normalizeWebPushDisplayLabel(mention.senderLabel) ?? "Someone";
+      //Capri: Spanish copy.
+      const senderLabel = normalizeWebPushDisplayLabel(mention.senderLabel) ?? "Alguien";
       const sessionTitle = normalizeWebPushDisplayLabel(mention.sessionTitle);
       const id = createHash("sha256").update(mention.id).digest("base64url");
       deliver(
         {
           category: "human-mentioned",
-          title: "OpenClaw mention",
-          body: "Someone mentioned you in a conversation.",
-          identifiedBody: `${senderLabel} mentioned you${sessionTitle ? ` in ${sessionTitle}` : ""}.`,
+          title: "Te han mencionado",
+          body: "Alguien te ha mencionado en una conversación.",
+          identifiedBody: `${senderLabel} te ha mencionado${sessionTitle ? ` en ${sessionTitle}` : ""}.`,
           tag: `openclaw-mention-${id}`,
         },
         "human-mentioned",

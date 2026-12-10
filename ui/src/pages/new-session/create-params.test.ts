@@ -110,14 +110,14 @@ describe("buildSelectedSessionCreateParams", () => {
         repository,
         message: "Work here",
         deferInitialTurn: true,
-        deviceFolder: { deviceId: "runner", path: " /srv/existing project " },
+        deviceFolder: { deviceId: "runner", paths: [" /srv/existing project "] },
         worktree: true,
         worktreeSource: "empty",
       },
       {
         message: "",
         titleSource: "Work here",
-        deviceFolder: { deviceId: "runner", path: "/srv/existing project" },
+        deviceFolder: { deviceId: "runner", paths: ["/srv/existing project"] },
       },
     ],
     [

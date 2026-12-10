@@ -7,6 +7,10 @@ import {
   WORKER_NATIVE_PROCESS_OWNER_PROTOCOL_FEATURE,
   WORKER_NATIVE_PROCESS_OWNER_V2_PROTOCOL_FEATURE,
 } from "../../packages/gateway-protocol/src/schema/worker-admission.js";
+import {
+  readNodeExecAllowlistForWorker,
+  WORKER_NODE_EXEC_ALLOWLIST_ENV,
+} from "../infra/exec-node-allowlist-carrier.js";
 import { NODE_WORKER_INFERENCE_SETUP_ERROR } from "../infra/node-runner-inventory.js";
 import { isPathInside } from "../infra/path-guards.js";
 import { resolveRuntimeDeployEntrypointUrl } from "../infra/runtime-process-url.js";
@@ -114,6 +118,14 @@ export async function prepareNodeWorkerLaunchTransport(
   // Only the trusted snapshot can grant inference custody. Never forward a
   // caller-provided carrier, including to ordinary proxied children.
   const workerEnv = { ...options.workerEnv };
+  //Capri: The worker's state starts empty; carry this node's manual allowlist for the agent.
+  delete workerEnv[WORKER_NODE_EXEC_ALLOWLIST_ENV];
+  const nodeAllowlist = await readNodeExecAllowlistForWorker(
+    options.descriptor.assignment.agentId,
+  ).catch(() => []);
+  if (nodeAllowlist.length > 0) {
+    workerEnv[WORKER_NODE_EXEC_ALLOWLIST_ENV] = JSON.stringify(nodeAllowlist);
+  }
   let secretInput: SpawnSecretInput | undefined;
   if (options.descriptor.assignment.inference === "runtime-local") {
     if (options.containerEngine) {
@@ -227,6 +239,11 @@ export async function prepareNodeWorkerLaunchTransport(
   if (options.descriptor.assignment.browser) {
     throw new Error(
       "container-isolated workers cannot use host browser assignments; disable browser access for isolated worker sessions",
+    );
+  }
+  if (options.descriptor.assignment.additionalWorkspaceRoots?.length) {
+    throw new Error(
+      "container-isolated workers mount only the session's first folder; use one folder or disable worker isolation",
     );
   }
 

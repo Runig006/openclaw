@@ -1,6 +1,7 @@
 import path from "node:path";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import type { ProjectRecent } from "../../../packages/gateway-protocol/src/index.js";
+import { resolveStateDir } from "../../config/paths.js";
 import type { InternalSessionEntry as SessionEntry } from "../../config/sessions/types.js";
 import type { ProjectRegistryRecord } from "../../projects/project-registry.types.js";
 import { parseAgentSessionKey } from "../../routing/session-key.js";
@@ -12,6 +13,15 @@ import {
 function folderDisplayName(folder: string): string {
   const trimmed = folder.replace(/[\\/]+$/u, "");
   return trimmed.split(/[\\/]/u).at(-1) || folder;
+}
+
+//Capri: "New workspace" sessions are throwaway; their generated sources never become recents.
+function isEmptyWorkspaceSource(repoRoot: string | undefined, emptySourcesRoot: string): boolean {
+  if (!repoRoot) {
+    return false;
+  }
+  const relative = path.relative(emptySourcesRoot, repoRoot);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 function indexPathProjects(projects: readonly ProjectRegistryRecord[]) {
@@ -43,6 +53,7 @@ export async function listProjectRecents(
   const seen = new Set<string>();
   const recents: ProjectRecent[] = [];
   let pathProjects: ReturnType<typeof indexPathProjects> | undefined;
+  const emptySourcesRoot = path.join(resolveStateDir(), "worktree-sources", "empty");
   // Stop fetching once the picker is full, while bounding worker round trips for long histories.
   const iterator = candidates[Symbol.iterator]();
   while (recents.length < 8) {
@@ -71,6 +82,9 @@ export async function listProjectRecents(
     for (const { key: sessionKey, entry } of batch) {
       // Agent-spawned helpers run in checkouts their parent chose, not places the person picked.
       if (entry.spawnedBy) {
+        continue;
+      }
+      if (isEmptyWorkspaceSource(entry.worktree?.repoRoot, emptySourcesRoot)) {
         continue;
       }
       if (entry.repositoryWorkspaceId) {

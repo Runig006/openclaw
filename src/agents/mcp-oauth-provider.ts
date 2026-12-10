@@ -20,6 +20,9 @@ export type McpOAuthConfig = {
   scope?: unknown;
   redirectUrl?: unknown;
   clientMetadataUrl?: unknown;
+  //Capri: Pre-registered OAuth app credentials; see clientInformation().
+  clientId?: unknown;
+  clientSecret?: unknown;
 };
 
 export type McpOAuthLoginLifecycle = {
@@ -174,7 +177,10 @@ export async function createMcpOAuthClientProvider(params: {
         redirect_uris: [redirectUrl],
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
-        token_endpoint_auth_method: "none",
+        //Capri: A pre-registered confidential client must not declare itself public.
+        token_endpoint_auth_method: normalizeOptionalString(config.clientSecret)
+          ? "client_secret_post"
+          : "none",
         ...(scope ? { scope } : {}),
       };
     },
@@ -199,7 +205,7 @@ export async function createMcpOAuthClientProvider(params: {
       // State validates one browser round trip. It is not reusable persisted state.
       return randomUUID();
     },
-    async clientInformation() {
+    async clientInformation(ctx) {
       const store = await readStore();
       params.login?.assertCurrent();
       // The SDK can replace a mismatched client before requesting authorization.
@@ -207,6 +213,18 @@ export async function createMcpOAuthClientProvider(params: {
       // only an explicit login may start registration with another issuer.
       if (!canReuseStoredTokens(store)) {
         assertAuthorizationRedirectAllowed();
+      }
+      //Capri: A configured client replaces the stored registration, so the SDK skips dynamic registration.
+      const clientId = normalizeOptionalString(config.clientId);
+      if (clientId) {
+        const clientSecret = normalizeOptionalString(config.clientSecret);
+        return {
+          client_id: clientId,
+          ...(clientSecret ? { client_secret: clientSecret } : {}),
+          redirect_uris: [resolveOAuthRedirectUrl(config, store)],
+          //Capri: Stamp the issuer so the SDK does not rewrite the client on every call.
+          issuer: ctx?.issuer,
+        };
       }
       const clientInformation = store.clientInformation;
       // Re-register an unused client when the callback changes. Saved tokens remain

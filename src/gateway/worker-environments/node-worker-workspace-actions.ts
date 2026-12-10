@@ -122,6 +122,17 @@ export function createNodeWorkerWorkspaceActions(params: {
       }
       deviceFolder = result.workspaceDir;
       params.onDeviceFolderBound?.(deviceFolder);
+      //Capri: Attachments need a transfer context; device folders otherwise never get one.
+      try {
+        await params.workspaceTransfer.prepareDeviceFolderAttachments({
+          ...transferOwner,
+          authorize,
+        });
+      } catch (error) {
+        workspaceLog.warn(
+          `Device folder attachment transfer unavailable for ${params.environmentId}: ${boundedWorkerError(error)}`,
+        );
+      }
       return {
         mode: "device-folder",
         remoteWorkspaceDir: deviceFolder,

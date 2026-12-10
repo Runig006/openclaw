@@ -17,10 +17,19 @@ import {
 import { SessionProviderReviewProjectionSchema } from "./sessions-provider-review.js";
 import { SessionSharingRoleSchema, SessionVisibilitySchema } from "./sessions-sharing-values.js";
 
-/** Existing directory on a paired session host; never a Gateway-owned checkout. */
+/** Maximum folders in one device-folder session; the first one is where the session starts. */
+export const SESSION_DEVICE_FOLDER_MAX_PATHS = 64;
+
+/**
+ * Existing directories on one paired session host; never a Gateway-owned checkout.
+ * `paths[0]` is the working directory; every path is a file-tool root.
+ */
 export const SessionDeviceFolderSchema = closedObject({
   deviceId: NonEmptyString,
-  path: Type.String({ minLength: 1, maxLength: 4096 }),
+  paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), {
+    minItems: 1,
+    maxItems: SESSION_DEVICE_FOLDER_MAX_PATHS,
+  }),
 });
 
 export const CyberAccessProgramSchema = Type.Union([

@@ -149,6 +149,7 @@ export async function processGatewayAllowlist(
     env: params.env,
     platform: process.platform,
     trustedSafeBinDirs: params.trustedSafeBinDirs,
+    ...(params.workspaceRoots?.length ? { workspaceRoots: params.workspaceRoots } : {}),
   });
   const allowlistMatches = allowlistEval.allowlistMatches;
   const analysisOk = allowlistEval.analysisOk;

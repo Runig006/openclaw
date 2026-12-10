@@ -12,7 +12,14 @@ import type {
 /** Durable session workspace ownership is independent of its current worker placement. */
 export type WorkerSessionWorkspace =
   | { kind: "local"; path: string }
-  | { kind: "device-folder"; deviceId: string; path: string }
+  | {
+      kind: "device-folder";
+      deviceId: string;
+      /** Working directory: the first folder of the session. */
+      path: string;
+      /** The session's other folders on the same device; file tools may use them too. */
+      additionalRoots?: string[];
+    }
   | { kind: "repository"; repository: SessionRepositoryWorkspaceRecord };
 
 /** Repository roots contain result artifacts only; never use them as execution cwd. */

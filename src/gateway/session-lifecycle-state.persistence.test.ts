@@ -600,7 +600,7 @@ it.for([
             expect.objectContaining({
               type: "custom_message",
               customType: "run-failed-before-reply",
-              content: "Your request couldn't be completed.",
+              content: expect.stringMatching(/^Your request couldn't be completed: /u),
               display: true,
               details: { runId, error: "Preparation failed" },
             }),

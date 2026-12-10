@@ -144,7 +144,10 @@ describe("DraftPlaceBrowser", () => {
         sessions: [
           { execCwd: "/workspace" },
           { execCwd: "/node/repo", execNode: "macbook" },
-          { spawnedCwd: "/device/alpha", deviceFolder: { deviceId: "d", path: "/device/alpha" } },
+          {
+            spawnedCwd: "/device/alpha",
+            deviceFolder: { deviceId: "d", paths: ["/device/alpha"] },
+          },
           { spawnedCwd: "/gateway/repo" },
           { execCwd: "/preferred/selected", worktree: { repoRoot: "/ignored/worktree" } },
           { worktree: { repoRoot: "/worktree/one" } },

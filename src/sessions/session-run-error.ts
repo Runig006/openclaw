@@ -62,7 +62,10 @@ export async function recordGatewaySessionRunFailure(
             { errorMessage: sanitized },
             { includeRawFormatDetails: false },
           ) ??
-          "Your request couldn't be completed."),
+          //Capri: Always show the real error; a bare generic line hides what failed.
+          (sanitized === "unknown error"
+            ? "Your request couldn't be completed."
+            : `Your request couldn't be completed: ${error}`)),
     display: params.suppressErrorNotice !== true,
     excludeFromContext: true,
     details: {

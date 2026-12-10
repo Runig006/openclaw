@@ -296,7 +296,7 @@ test("sessions.reset rechecks worker placement inside the lifecycle fence", asyn
 });
 
 test("sessions.reset preserves device-folder affinity after reclaim and refuses a Gateway turn", async () => {
-  const deviceFolder = { deviceId: "paired-folder-device", path: "/existing/non-git" };
+  const deviceFolder = { deviceId: "paired-folder-device", paths: ["/existing/non-git"] };
   const { placementStore, harness } = await seededWorkerHarness(undefined, { deviceFolder });
   await harness.service.dispatch(REQUEST);
   expect(await harness.service.reclaim(REQUEST)).toMatchObject({ state: "reclaimed" });

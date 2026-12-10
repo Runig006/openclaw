@@ -293,7 +293,7 @@ test.each([
       expect(notices).toHaveLength(1);
       expect(notices[0]).toMatchObject({
         customType: "run-failed-before-reply",
-        content: "Your request couldn't be completed.",
+        content: expect.stringMatching(/^Your request couldn't be completed: /u),
         details: { runId, ...(notice ? { desktopNotice: notice } : {}) },
       });
       if (!notice) {

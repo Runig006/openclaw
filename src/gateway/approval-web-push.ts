@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+//Capri: Reads the agent display name for the approval title.
+import { resolveMutableAgentEntry } from "../agents/agent-scope-config.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   isWebPushQuietHours,
@@ -57,21 +59,28 @@ function approvalNotificationCopy(params: {
   terminal: boolean;
   preferences: CurrentWebPushTarget["preferences"];
   agentLabel?: string;
+  //Capri: Configured identity name (e.g. Capri), shown outside the private level.
+  agentName?: string;
   icon?: string;
 }) {
   const label = params.preferences.label ? `${params.preferences.label} · ` : "";
-  const agent = params.agentLabel ? ` for ${params.agentLabel}` : "";
+  //Capri: Spanish copy; the agent name replaces OpenClaw in the title outside the private level.
+  const agentDisplay = params.agentName ?? params.agentLabel;
+  const agent = agentDisplay ? ` de ${agentDisplay}` : "";
   const privateCopy = params.preferences.detailLevel === "private";
+  const requester = !privateCopy && params.agentName ? params.agentName : "OpenClaw";
   return {
     ...(!privateCopy && params.icon ? { icon: params.icon } : {}),
-    title: `${label}OpenClaw approval ${params.terminal ? "updated" : "requested"}`,
+    title: params.terminal
+      ? `${label}Aprobación actualizada`
+      : `${label}${requester} pide aprobación`,
     body: params.terminal
       ? privateCopy
-        ? "This approval is no longer pending."
-        : `Approval${agent} is no longer pending.`
+        ? "Esta aprobación ya no está pendiente."
+        : `La aprobación${agent} ya no está pendiente.`
       : privateCopy
-        ? "Open OpenClaw to review this request."
-        : `Open OpenClaw to review an approval${agent}.`,
+        ? "Abre OpenClaw para revisar la petición."
+        : `Abre OpenClaw para revisar una aprobación${agent}.`,
   };
 }
 
@@ -203,12 +212,17 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     }
     const ttlSeconds = Math.ceil((params.record.expiresAtMs - now) / 1_000);
     const agentLabel = normalizeWebPushDisplayLabel(agentId);
+    //Capri: The configured identity name, not the agent id.
+    const agentName = agentId
+      ? normalizeWebPushDisplayLabel(resolveMutableAgentEntry(cfg, agentId)?.identity?.name)
+      : undefined;
     const requestGroups = new Map<string, ApprovalNotificationGroup>();
     for (const { subscription, preferences } of currentEligibleTargets) {
       const copy = approvalNotificationCopy({
         terminal: false,
         preferences,
         agentLabel,
+        agentName,
         icon: currentWebPushAgentIcon(cfg, preparedIcon),
       });
       const key = JSON.stringify(copy);

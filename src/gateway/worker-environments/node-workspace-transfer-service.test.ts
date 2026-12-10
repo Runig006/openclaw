@@ -673,6 +673,41 @@ describe("node workspace transfer service", () => {
     },
   );
 
+  //Capri: Device folders never sync, so only this context lets their attachments transfer.
+  it("prepares attachment downloads for a device-folder session context", async () => {
+    const root = tempDirs.make("node-workspace-device-folder-attachments-");
+    const attachmentsRoot = path.join(root, "attachments");
+    const inputDirectory = stagedInputDirectory("c".repeat(64));
+    await fs.mkdir(attachmentsRoot);
+    await ensureStagedInputDirectory(attachmentsRoot, inputDirectory);
+    await fs.writeFile(path.join(attachmentsRoot, inputDirectory, "photo.txt"), "attachment");
+    const service = createNodeWorkspaceTransferService({
+      getOwner: () => transferOwner("session-device-folder", 1, Date.now() + 60_000),
+      temporaryRoot: path.join(root, "transfer-tmp"),
+    });
+    const request = {
+      environmentId: "environment-device-folder",
+      localPath: attachmentsRoot,
+      isAuthorized: () => true,
+      signal: new AbortController().signal,
+    };
+    try {
+      await expect(service.prepareAttachments(request)).rejects.toThrow("authority closed");
+      await service.prepareDeviceFolderAttachments({
+        environmentId: "environment-device-folder",
+        ownerEpoch: 1,
+        sessionId: "session-device-folder",
+        isAuthorized: () => true,
+      });
+      const prepared = await service.prepareAttachments(request);
+      expect(prepared.token).toEqual(expect.any(String));
+      expect(prepared.snapshot.manifestRef).toMatch(/^sha256:/u);
+      await service.revoke("environment-device-folder", prepared.token);
+    } finally {
+      await service.closeAll();
+    }
+  });
+
   it.each(["ready", "receiving"] as const)(
     "rejects a revoked source while its upload is %s and owner signal remains live",
     async (phase) => {

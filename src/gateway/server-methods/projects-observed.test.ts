@@ -123,7 +123,7 @@ describe("projects.list observed projects", () => {
   it.each<Partial<SessionEntry>>([
     { execNode: "paired-mac" },
     { execHost: "node", execCwd: "/device/alpha" },
-    { deviceFolder: { deviceId: "paired-mac", path: "/device/alpha" } },
+    { deviceFolder: { deviceId: "paired-mac", paths: ["/device/alpha"] } },
     { repositoryWorkspaceId: "remote-repository" },
   ])("excludes remote-owned checkouts before identity resolution: %j", async (placement) => {
     seedSessions([session("device", 400, { spawnedCwd: "/device/alpha", ...placement })]);

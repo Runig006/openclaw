@@ -8,6 +8,7 @@ import {
   captureSessionActorStorageOwner,
   readCapturedSessionActorEntry,
 } from "../config/sessions/session-actor-storage-binding.js";
+import { sameSessionDeviceFolder } from "../config/sessions/session-device-folder-shape.js";
 import { composeSessionSourceAssertion } from "../config/sessions/session-source-authority.js";
 import { captureSessionTranscriptTargetBinding } from "../config/sessions/transcript-target-binding.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
@@ -326,8 +327,7 @@ export async function resolveWorkerPlacementSessionTarget(params: {
         before?.archivedAt === after?.archivedAt &&
         before?.worktree?.id === after?.worktree?.id &&
         before?.repositoryWorkspaceId === after?.repositoryWorkspaceId &&
-        before?.deviceFolder?.deviceId === after?.deviceFolder?.deviceId &&
-        before?.deviceFolder?.path === after?.deviceFolder?.path &&
+        sameSessionDeviceFolder(before?.deviceFolder, after?.deviceFolder) &&
         (params.entryMatches?.(before, after) ?? true),
     });
     unregister = registerOpenClawAgentDatabaseAsyncResource({
@@ -369,8 +369,7 @@ export async function resolveWorkerPlacementSessionTarget(params: {
         (initialEntry.lifecycleRevision !== params.expectedEntry.lifecycleRevision ||
           initialEntry.worktree?.id !== params.expectedEntry.worktree?.id ||
           initialEntry.repositoryWorkspaceId !== params.expectedEntry.repositoryWorkspaceId ||
-          initialEntry.deviceFolder?.deviceId !== params.expectedEntry.deviceFolder?.deviceId ||
-          initialEntry.deviceFolder?.path !== params.expectedEntry.deviceFolder?.path))
+          !sameSessionDeviceFolder(initialEntry.deviceFolder, params.expectedEntry.deviceFolder)))
     ) {
       throw targetChangedError();
     }
@@ -435,8 +434,7 @@ export async function resolveWorkerPlacementSessionTarget(params: {
         entry.archivedAt !== initialIdentity.archivedAt ||
         entry.worktree?.id !== initialIdentity.worktreeId ||
         entry.repositoryWorkspaceId !== initialIdentity.repositoryWorkspaceId ||
-        entry.deviceFolder?.deviceId !== initialIdentity.deviceFolder?.deviceId ||
-        entry.deviceFolder?.path !== initialIdentity.deviceFolder?.path
+        !sameSessionDeviceFolder(entry.deviceFolder, initialIdentity.deviceFolder)
       ) {
         throw targetChangedError();
       }
@@ -451,7 +449,12 @@ export async function resolveWorkerPlacementSessionTarget(params: {
           worktree: undefined,
           workspace: {
             kind: "device-folder",
-            ...entry.deviceFolder,
+            deviceId: entry.deviceFolder.deviceId,
+            // The node binds the first folder as the working directory; the rest are extra roots.
+            path: entry.deviceFolder.paths[0]!,
+            ...(entry.deviceFolder.paths.length > 1
+              ? { additionalRoots: entry.deviceFolder.paths.slice(1) }
+              : {}),
           } satisfies WorkerSessionWorkspace,
         };
       }

@@ -70,7 +70,7 @@ type SessionWorktreeDisplayRow = {
   placement?: GatewaySessionRow["placement"];
   execNode?: string;
   execCwd?: string;
-  deviceFolder?: { deviceId: string; path: string };
+  deviceFolder?: { deviceId: string; paths: string[] };
   spawnedWorkspaceDir?: string;
   spawnedCwd?: string;
 };
@@ -94,8 +94,8 @@ export function resolveSessionWorkContext(
   if (row.deviceFolder) {
     return {
       kind: "workspace",
-      name: pathDisplayName(row.deviceFolder.path),
-      path: row.deviceFolder.path,
+      name: pathDisplayName(row.deviceFolder.paths[0] ?? ""),
+      path: row.deviceFolder.paths[0] ?? "",
     };
   }
   // Cloud repository identity is not a Gateway filesystem path. A bare node
@@ -133,7 +133,9 @@ export function resolveSessionWorkContext(
 /** Compact "repo ⎇ branch" (plus node host) line for worktree/work sessions. */
 export function resolveSessionWorkSubtitle(row: SessionWorktreeDisplayRow): string | undefined {
   if (row.deviceFolder) {
-    return `${row.deviceFolder.path} · ${shortenOpaqueIdRuns(row.deviceFolder.deviceId)}`;
+    const [first = "", ...others] = row.deviceFolder.paths;
+    const extra = others.length > 0 ? ` +${others.length}` : "";
+    return `${first}${extra} · ${shortenOpaqueIdRuns(row.deviceFolder.deviceId)}`;
   }
   // execNode is often a raw node id (long hex); never render it in full.
   const rawNode = normalizeOptionalString(row.execNode);

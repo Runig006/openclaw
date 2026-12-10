@@ -51,6 +51,7 @@ import {
 import {
   loadSessionFiles,
   requireSessionFilesAgentId,
+  type SessionFilesWorkspaceAccess,
   withSessionFileRoot,
 } from "./session-files-root.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
@@ -113,9 +114,7 @@ async function handleSessionFilesRead(
     },
     context.getRuntimeConfig(),
     async (source, assertSourceCurrent, readEntry) => {
-      if (rejectDeviceFolderFiles(source.entry, respond)) {
-        return;
-      }
+      //Capri: Device-folder reads go through the node (loadSessionFiles), never the Gateway disk.
       // HTTP delivery borrows the download grant's retained row, not this shorter callback.
       const hostRead = createSessionFileReadAuthority(options, {
         ...source,
@@ -138,7 +137,7 @@ async function handleSessionFilesRead(
         hostRead.assertCurrent();
         assertReadCurrent?.();
       };
-      let retainedRepository: Awaited<ReturnType<typeof resolveRepositoryWorkspaceAccess>>;
+      let retainedRepository: SessionFilesWorkspaceAccess;
       try {
         assertCurrent();
         // A download grant outlives this request's planning-row borrow, including

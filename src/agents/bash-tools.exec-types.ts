@@ -20,6 +20,8 @@ export type DurableExecOptions = { notifyOnExit: boolean; notifyOnExitEmptySucce
 export type ExecToolDefaults = ExecToolRoutingDefaults & {
   /** Stable checkout owner, independent of a command's selected working directory. */
   scratchRoot?: string;
+  //Capri: Session folders; profiled file commands confined to them run without approval.
+  workspaceRoots?: readonly string[];
   hasCronTool?: boolean;
   mode?: ExecMode;
   bypassHostApprovalFloors?: boolean;

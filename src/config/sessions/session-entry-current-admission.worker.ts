@@ -86,7 +86,9 @@ function createCurrentEntryRead(
         ...(current.repositoryWorkspaceId === undefined
           ? {}
           : { repositoryWorkspaceId: current.repositoryWorkspaceId }),
-        ...(current.deviceFolder ? { deviceFolder: { ...current.deviceFolder } } : {}),
+        ...(current.deviceFolder
+          ? { deviceFolder: { ...current.deviceFolder, paths: [...current.deviceFolder.paths] } }
+          : {}),
         goal: current.goal,
         lifecycleRevision: current.lifecycleRevision,
         lifecycleRunId: current.lifecycleRunId,

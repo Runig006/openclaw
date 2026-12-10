@@ -322,9 +322,7 @@ export function resolveNewSessionSubmitBlock(
         ),
     };
   }
-  if (place.deviceFolder && draft.attachmentDraft.attachments.some(uploadsFile)) {
-    return { gate: "folder", reason: t("newSession.deviceFolderAttachmentsUnsupported") };
-  }
+  //Capri: Device-folder sessions accept attachments; the first turn reaches chat.send, which stages them in the session's private home.
   if (!agents?.agentsList) {
     return rosterBlock();
   }

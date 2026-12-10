@@ -161,7 +161,7 @@ describe("method scope resolution and authorization", () => {
     ["sessions.create", { execNode: "macbook", cwd: "/other/repo" }, ADMIN],
     [
       "sessions.create",
-      { deviceFolder: { deviceId: "paired-device", path: "~/project" } },
+      { deviceFolder: { deviceId: "paired-device", paths: ["~/project"] } },
       WRITE,
       OWN_WRITE,
     ],

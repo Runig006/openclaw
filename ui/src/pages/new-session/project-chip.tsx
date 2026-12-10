@@ -30,7 +30,7 @@ export function ProjectChip(props: ProjectChipProps) {
     if (!deviceFolder) {
       return props.state.label;
     }
-    return pathDisplayName(deviceFolder.path.trim()) || t("newSession.deviceFolder");
+    return pathDisplayName(deviceFolder.paths[0]?.trim() ?? "") || t("newSession.deviceFolder");
   };
   const folderWarning = () =>
     props.params.place.deviceFolder
@@ -60,8 +60,8 @@ export function ProjectChip(props: ProjectChipProps) {
       summary={folderWarning() ? t("newSession.deviceFolderModelUnsupported") : undefined}
       triggerAttributes={{
         "data-project-id": props.params.place.browser.projectId || undefined,
-        title: props.params.place.deviceFolder?.path,
-        "aria-description": folderWarning() ?? props.params.place.deviceFolder?.path,
+        title: props.params.place.deviceFolder?.paths.join("\n"),
+        "aria-description": folderWarning() ?? props.params.place.deviceFolder?.paths.join(", "),
       }}
       params={props.params}
     >

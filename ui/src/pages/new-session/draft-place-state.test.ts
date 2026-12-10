@@ -884,10 +884,40 @@ describe("device folder selection", () => {
     expect(f.request).not.toHaveBeenCalled();
     expect(f.persistPreference).not.toHaveBeenCalled();
     expect(createParams(f.state, "hello")).toMatchObject({
-      deviceFolder: { deviceId: "desktop", path: "/srv/existing project" },
+      deviceFolder: { deviceId: "desktop", paths: ["/srv/existing project"] },
     });
     f.state.selectDevice("", true);
     expect(f.state).toMatchObject({ deviceFolderAvailable: false, deviceFolder: undefined });
+  });
+
+  it("submits every folder of a multi-folder selection and blocks a relative one", () => {
+    const f = folderFixture(true);
+    f.state.selectDeviceFolders(["/srv/cermi", "/srv/cermi-diario"]);
+    expect(f.state.folderSubmissionBlocked()).toBe(false);
+    expect(createParams(f.state, "hello")).toMatchObject({
+      deviceFolder: { deviceId: "desktop", paths: ["/srv/cermi", "/srv/cermi-diario"] },
+    });
+    f.state.selectDeviceFolders(["/srv/cermi", "relative"]);
+    expect(f.state.folderSubmissionBlocked()).toBe(true);
+  });
+
+  it("opens a device project as all of its folders on its device", () => {
+    const f = folderFixture(true);
+    const project = {
+      id: "cermi",
+      displayName: "Cermi",
+      source: "device",
+      deviceId: "desktop",
+      paths: ["/srv/cermi", "/srv/cermi-diario"],
+    };
+    vi.spyOn(f.state.browser, "projects", "get").mockReturnValue([project]);
+    f.state.selectDeviceProject("cermi");
+    expect(f.state.deviceFolder).toEqual({ deviceId: "desktop", paths: project.paths });
+    expect(f.state.selectedDeviceProjectId).toBe("cermi");
+    f.state.selectDeviceFolder("/srv/cermi");
+    expect(f.state.selectedDeviceProjectId).toBeUndefined();
+    f.state.selectDeviceProject("missing");
+    expect(f.state.deviceFolder).toEqual({ deviceId: "desktop", paths: ["/srv/cermi"] });
   });
 
   it("blocks a selected device folder when current capability is withdrawn", () => {
@@ -895,7 +925,7 @@ describe("device folder selection", () => {
     f.state.selectDeviceFolder("/srv/project");
     f.gateway.environments![0]!.workerHost = {};
     expect(f.state.folderSubmissionBlocked()).toBe(true);
-    expect(f.state.deviceFolder).toEqual({ deviceId: "desktop", path: "/srv/project" });
+    expect(f.state.deviceFolder).toEqual({ deviceId: "desktop", paths: ["/srv/project"] });
     f.state.selectNewWorkspace();
     expect(f.state).toMatchObject({ deviceFolder: undefined, freshWorkspace: true });
   });

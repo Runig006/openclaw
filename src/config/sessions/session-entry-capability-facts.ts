@@ -16,7 +16,9 @@ export function projectSessionEntryCapabilityFacts(entry: SessionEntryCurrentFac
     templateInitialization: structuredClone(entry.templateInitialization),
     execHost: entry.execHost,
     execNode: entry.execNode,
-    deviceFolder: entry.deviceFolder ? { ...entry.deviceFolder } : undefined,
+    deviceFolder: entry.deviceFolder
+      ? { ...entry.deviceFolder, paths: [...entry.deviceFolder.paths] }
+      : undefined,
     sandbox: entry.sandbox,
     sandboxMode: entry.sandboxMode,
     permissionMode: entry.permissionMode,

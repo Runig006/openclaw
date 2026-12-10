@@ -6,6 +6,7 @@ import {
   normalizeSessionIconValue,
 } from "../../../packages/gateway-protocol/src/session-agent-status.js";
 import { SessionStoreMigrationRequiredError } from "./migration-required.js";
+import { readSessionDeviceFolder } from "./session-device-folder-shape.js";
 import { hasLegacySessionEntryState } from "./session-entry-state-format.js";
 import { assertSupportedSessionStoreEntry } from "./supported-session-store.js";
 import type { PendingTranscriptRepairState, SessionEntry } from "./types.js";
@@ -124,6 +125,9 @@ export function projectCanonicalSessionEntryShape(
   );
   setOptionalField("fallbackNotice", normalizeFallbackNotice(canonicalValue.fallbackNotice));
   setOptionalField("memoryFlush", normalizeMemoryFlush(canonicalValue.memoryFlush));
+  if (canonicalValue.deviceFolder !== undefined) {
+    setOptionalField("deviceFolder", readSessionDeviceFolder(canonicalValue.deviceFolder));
+  }
   const archiveReason = normalizeSessionEntryArchiveReason(canonicalValue.archiveReason);
   if (canonicalValue.archivedAt !== undefined) {
     setOptionalField("archiveReason", archiveReason);

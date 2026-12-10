@@ -66,7 +66,10 @@ export class DraftPlaceBrowser {
   #projectQueryValue = "";
   #environmentQueryValue = "";
   #debouncedProjectQuery = "";
-  #browserMode: "browse" | "enter-path" | null = null;
+  #browserMode: "browse" | "enter-path" | "new-device-project" | null = null;
+  //Capri: Error from the last device project creation, shown in its form.
+  deviceProjectError: string | null = null;
+  deviceProjectSaving = false;
   // Empty lists the Gateway host; otherwise the paired device whose folders are listed.
   #browserNodeIdValue = "";
   #browserProjectPathValue: string | null = null;
@@ -274,6 +277,49 @@ export class DraftPlaceBrowser {
 
   get devicePathEntryOpen(): boolean {
     return this.#browserMode === "enter-path";
+  }
+
+  get newDeviceProjectOpen(): boolean {
+    return this.#browserMode === "new-device-project";
+  }
+
+  //Capri: Opens the form that creates a device project (name plus folders) on this device.
+  openNewDeviceProject(nodeId: string) {
+    this.#browserMode = "new-device-project";
+    this.#browserNodeIdValue = nodeId;
+    this.deviceProjectError = null;
+    this.callbacks.changed();
+    this.#focusProjectView("path");
+  }
+
+  /** Registers a device project; the device validates every folder. Returns its id. */
+  async registerDeviceProject(input: {
+    deviceId: string;
+    paths: readonly string[];
+    name?: string;
+  }): Promise<string | undefined> {
+    const client = this.gateway.client;
+    if (!this.gateway.connected || !client || this.deviceProjectSaving) {
+      return undefined;
+    }
+    this.deviceProjectSaving = true;
+    this.deviceProjectError = null;
+    this.callbacks.changed();
+    try {
+      const project = await client.request<ProjectsRegisterResult>("projects.register", {
+        deviceId: input.deviceId,
+        paths: [...input.paths],
+        ...(input.name ? { name: input.name } : {}),
+      });
+      await this.refreshProjects(true);
+      return project.id;
+    } catch (error) {
+      this.deviceProjectError = formatUiError(error);
+      return undefined;
+    } finally {
+      this.deviceProjectSaving = false;
+      this.callbacks.changed();
+    }
   }
 
   get browserNodeId(): string {

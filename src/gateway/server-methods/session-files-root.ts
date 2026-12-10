@@ -14,6 +14,7 @@ import {
 import type { SessionTranscriptReadScope } from "../session-transcript-readers.js";
 import { retainGatewaySessionEntryReadOnly } from "../session-utils-read-lifetime.js";
 import type { GatewaySessionEntryRead } from "../session-utils-store.js";
+import { resolveDeviceFolderWorkspaceAccess } from "./session-device-folder-workspace-access.js";
 import { sessionFileWorkspaceMatches } from "./session-file-read-authority.js";
 import { prepareSessionFileReadPath } from "./session-file-read.js";
 import { resolveRepositoryWorkspaceAccess } from "./session-repository-workspace-access.js";
@@ -22,7 +23,8 @@ import type { GatewayRequestContext, RespondFn } from "./types.js";
 import { resolveFileRoot, type LoadedSessionFiles } from "./workspace-files.js";
 
 async function loadSessionFileRoot(loaded: GatewaySessionEntryRead, messageEntryId?: string) {
-  if (!loaded.entry?.sessionId || loaded.entry.repositoryWorkspaceId) {
+  //Capri: Device-folder files live on their node; like repositories, they have no Gateway root.
+  if (!loaded.entry?.sessionId || loaded.entry.repositoryWorkspaceId || loaded.entry.deviceFolder) {
     // Repository identity comes from the session owner; its files have no Gateway root.
     const rootless = {
       source: loaded.entry?.repositoryWorkspaceId
@@ -135,6 +137,22 @@ export async function withSessionFileRoot<T>(
   }
 }
 
+export type SessionFilesWorkspaceAccess =
+  | Awaited<ReturnType<typeof resolveRepositoryWorkspaceAccess>>
+  | Awaited<ReturnType<typeof resolveDeviceFolderWorkspaceAccess>>;
+
+//Capri: Remote workspaces: a cloud repository, or a device folder read through its node.
+async function resolveSessionFilesWorkspaceAccess(
+  loaded: Parameters<typeof resolveRepositoryWorkspaceAccess>[0],
+  context: GatewayRequestContext,
+  assertCurrent: () => void,
+): Promise<SessionFilesWorkspaceAccess> {
+  return (
+    (await resolveRepositoryWorkspaceAccess(loaded, context, assertCurrent)) ??
+    (await resolveDeviceFolderWorkspaceAccess(loaded, context, assertCurrent))
+  );
+}
+
 export async function loadSessionFiles(
   loaded: Awaited<ReturnType<typeof loadSessionFileRoot>>,
   context: GatewayRequestContext,
@@ -145,7 +163,7 @@ export async function loadSessionFiles(
   options: { touchedFiles?: boolean } = {},
 ): Promise<
   LoadedSessionFiles & {
-    repository?: Awaited<ReturnType<typeof resolveRepositoryWorkspaceAccess>>;
+    repository?: SessionFilesWorkspaceAccess;
     readPath?: Awaited<ReturnType<typeof prepareSessionFileReadPath>>;
   }
 > {
@@ -169,7 +187,7 @@ export async function loadSessionFiles(
   if (options.touchedFiles === false) {
     return {
       files: [],
-      repository: await resolveRepositoryWorkspaceAccess(loaded, context, assertSourceCurrent),
+      repository: await resolveSessionFilesWorkspaceAccess(loaded, context, assertSourceCurrent),
       readPath: preparedPath,
       readRoot: preparedPath.readRoot,
       root: loaded.root,
@@ -197,7 +215,7 @@ export async function loadSessionFiles(
     `${agentId}\0${entry.sessionId}\0${target.storePath ?? ""}${sourceIdentity ? `\0${sourceIdentity}` : ""}`,
   );
   return {
-    repository: await resolveRepositoryWorkspaceAccess(loaded, context, assertSourceCurrent),
+    repository: await resolveSessionFilesWorkspaceAccess(loaded, context, assertSourceCurrent),
     readPath: preparedPath,
     readRoot: preparedPath.readRoot,
     root: loaded.root,

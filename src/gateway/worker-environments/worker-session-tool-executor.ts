@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { normalizeOptionalString as relationKey } from "@openclaw/normalization-core/string-coerce";
+import { OPENCLAW_AGENT_RUNTIME_ID } from "../../agents/agent-runtime-id.js";
 import {
   bindAgentToolExecutionLocation,
   copyAgentToolMetadata,
@@ -29,6 +30,7 @@ import { sha256Base64Url, sha256HexPrefixCore } from "../../infra/crypto-digest.
 import { normalizeAgentId } from "../../routing/session-key.js";
 import type { GatewayContextResolver } from "../server-methods/types.js";
 import type { WorkerConnectionIdentity } from "./connection-identity.js";
+import { resolveWorkerPlacementCapabilities } from "./placement-capabilities.js";
 import type { coordinateWorkerPlacementDispatch } from "./placement-dispatch-coordinator.js";
 import type { WorkerSessionPlacementStore } from "./placement-store.js";
 import {
@@ -64,6 +66,20 @@ import {
   resolveWorkerSessionToolTarget as exactAuthorizedTarget,
   type WorkerSessionToolSource as ExactSource,
 } from "./worker-session-tool-topology.js";
+
+// sessions.create rejects these alongside deviceFolder; a device-folder child inherits the folder instead.
+const DEVICE_FOLDER_CHILD_EXCLUDED_CREATE_KEYS = [
+  "worktree",
+  "worktreeSource",
+  "worktreeBaseRef",
+  "worktreeName",
+  "cwd",
+  "projectId",
+  "projectGitUrl",
+  "repository",
+  "execNode",
+  "catalogId",
+] as const;
 
 function operationKey(operationSeed: string, purpose: string): string {
   return sha256Base64Url(`openclaw.worker-session-tool-operation.v1\0${operationSeed}\0${purpose}`);
@@ -226,6 +242,17 @@ export function createWorkerSessionToolExecutor(
           key: operation.childSessionKey,
         };
         delete createParams.task;
+        if (source.entry.deviceFolder) {
+          // A device-folder child works in its parent's folder on the same device:
+          // no Gateway worktree, project, or cwd, whether or not the folder is a Git checkout.
+          for (const key of DEVICE_FOLDER_CHILD_EXCLUDED_CREATE_KEYS) {
+            delete createParams[key];
+          }
+          createParams.deviceFolder = {
+            ...source.entry.deviceFolder,
+            paths: [...source.entry.deviceFolder.paths],
+          };
+        }
         creationAttempted = true;
         try {
           createResponse = await callInProcessGatewayToolWithCreation(
@@ -330,6 +357,15 @@ export function createWorkerSessionToolExecutor(
                       agentId: targetAgentId,
                       profileId: sourceEnvironment.profileId,
                       executionMode: "worker-turn",
+                      //Capri: Device folders dispatch only to their own paired device, explicitly.
+                      ...(operation.source.entry.deviceFolder
+                        ? {
+                            deviceId: operation.source.entry.deviceFolder.deviceId,
+                            devicePlacement:
+                              resolveWorkerPlacementCapabilities(OPENCLAW_AGENT_RUNTIME_ID)
+                                .devicePlacement,
+                          }
+                        : {}),
                       inheritedProfile: {
                         providerId: sourceEnvironment.providerId,
                         profileSnapshot: sourceEnvironment.profileSnapshot,

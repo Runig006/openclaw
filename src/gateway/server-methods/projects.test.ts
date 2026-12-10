@@ -90,11 +90,19 @@ function nativeSearchConfig(host: string) {
 }
 
 function searchRemote(
-  cfg: OpenClawConfig,
+  baseConfig: OpenClawConfig,
   query: string,
   handlers = registeredProjectsHandlers,
   lifetime?: Parameters<typeof invoke>[8],
 ) {
+  //Capri: Remote search is opt-in in the fork; these tests exercise the enabled path.
+  const cfg: OpenClawConfig = {
+    ...baseConfig,
+    gateway: {
+      ...baseConfig.gateway,
+      projects: { ...baseConfig.gateway?.projects, remoteSearch: true },
+    },
+  };
   return invoke(
     "projects.searchRemote",
     { query },
@@ -159,6 +167,26 @@ afterEach(() => {
   clearRuntimeConfigSnapshot();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+test("projects.searchRemote returns no suggestions unless remote search is enabled", async () => {
+  const fetchImpl = vi.spyOn(globalThis, "fetch");
+  try {
+    const result = await invoke(
+      "projects.searchRemote",
+      { query: "openclaw" },
+      {},
+      ["operator.write"],
+      undefined,
+      registeredProjectsHandlers,
+      undefined,
+      () => ({}),
+    );
+    expect(result).toMatchObject({ ok: true, payload: { projects: [] } });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  } finally {
+    fetchImpl.mockRestore();
+  }
 });
 
 test("projects.searchRemote sends only the selected host's service credential", async () => {
@@ -435,7 +463,7 @@ test("projects.searchRemote redacts unexpected error diagnostics", async () => {
   using _ = vi
     .spyOn(projectGitHubSearch, "searchRemoteProjects")
     .mockRejectedValue(new Error("GitHub request failed with token=synthetic-secret"));
-  const result = await invoke("projects.searchRemote", { query: "openclaw" });
+  const result = await searchRemote({}, "openclaw");
   expect(result).toEqual({
     ok: false,
     payload: undefined,

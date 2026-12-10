@@ -71,7 +71,7 @@ it("commits lifecycle in one request while preserving a queued goal update", () 
       expect.objectContaining({
         type: "custom_message",
         customType: "run-failed-before-reply",
-        content: "Your request couldn't be completed.",
+        content: expect.stringMatching(/^Your request couldn't be completed: /u),
         details: {
           runId,
           error: "Provider disconnected",

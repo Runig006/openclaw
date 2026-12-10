@@ -11,7 +11,7 @@ describe("device-folder workspace roots", () => {
           "main",
           {
             ...metadata,
-            deviceFolder: { deviceId: "paired-device", path: "/remote/folder" },
+            deviceFolder: { deviceId: "paired-device", paths: ["/remote/folder"] },
           },
           { sessionKey: "agent:main:main", fileToolsOnGatewayHost: true },
         ),

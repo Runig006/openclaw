@@ -24,8 +24,8 @@ vi.mock(import("../node-registry-private.js"), async (importOriginal) => ({
   getNodeWorkerSupervisorTransport: mocks.getTransport,
 }));
 const { createSessionStoreDir } = setupGatewaySessionsHandlerTestHarness();
-const folder = { deviceId: "node-1", path: "~/repo" };
-const canonicalFolder = { deviceId: "node-1", path: "/home/test/repo" };
+const folder = { deviceId: "node-1", paths: ["~/repo"] };
+const canonicalFolder = { deviceId: "node-1", paths: ["/home/test/repo"] };
 const key = "agent:main:dashboard:device-folder";
 let storePath: string;
 const read = () => loadSessionEntry({ agentId: "main", sessionKey: key, storePath });
@@ -33,7 +33,7 @@ let node: NodeWorkerSupervisorNodeProof;
 const invoke = vi.fn<NodeWorkerSupervisorTransport["invoke"]>();
 const getCurrentNode = vi.fn<NodeWorkerSupervisorTransport["getCurrentNode"]>();
 const isCurrent = vi.fn<NodeWorkerSupervisorTransport["isCurrent"]>();
-const validationResponse = (workspaceDir = canonicalFolder.path) => ({
+const validationResponse = (workspaceDir = canonicalFolder.paths[0]) => ({
   ok: true as const,
   payload: { ...successfulCommand({ stdout: "validated\n" }), workspaceDir },
 });
@@ -74,7 +74,7 @@ test("sessions.create validates the node folder before persisting and publishes 
     expect.objectContaining({
       command: NODE_WORKER_WORKSPACE_EXEC_COMMAND,
       params: expect.objectContaining({
-        deviceFolder: folder.path,
+        deviceFolder: folder.paths[0],
         argv: [NODE_WORKSPACE_VALIDATE_DEVICE_FOLDER_COMMAND],
       }),
     }),
@@ -85,7 +85,7 @@ test("sessions.create validates the node folder before persisting and publishes 
   expect([first.sessionRoot, first.spawnedCwd, first.execNode, first.worktree]).toEqual(
     Array(4).fill(undefined),
   );
-  first.deviceFolder!.path = "/changed-copy";
+  first.deviceFolder!.paths[0] = "/changed-copy";
   expect(read()?.deviceFolder).toEqual(canonicalFolder);
   const described = await directSessionReq(
     "sessions.describe",
@@ -93,7 +93,37 @@ test("sessions.create validates the node folder before persisting and publishes 
     { ...controlUiClient, context: {} },
   );
   expect(described.ok, JSON.stringify(described.error)).toBe(true);
-  expect(JSON.stringify(described.payload)).toContain(canonicalFolder.path);
+  expect(JSON.stringify(described.payload)).toContain(canonicalFolder.paths[0]);
+});
+
+test("sessions.create validates every folder of a multi-folder session on its device", async () => {
+  invoke.mockImplementation(async (request) => {
+    const requested = (request.params as { deviceFolder: string }).deviceFolder;
+    return validationResponse(requested === "~/repo" ? "/home/test/repo" : "/home/test/repo-api");
+  });
+  const result = await create({
+    deviceFolder: { deviceId: "node-1", paths: ["~/repo", "~/repo-api", "/home/test/repo"] },
+  });
+  expect(result.ok, JSON.stringify(result.error)).toBe(true);
+  expect(invoke).toHaveBeenCalledTimes(3);
+  // Two spellings of the same folder collapse; the first folder stays first.
+  expect(read()?.deviceFolder).toEqual({
+    deviceId: "node-1",
+    paths: ["/home/test/repo", "/home/test/repo-api"],
+  });
+});
+
+test("sessions.create rejects a multi-folder session when any folder is refused", async () => {
+  invoke.mockImplementation(async (request) =>
+    (request.params as { deviceFolder: string }).deviceFolder === "~/blocked"
+      ? { ok: false as const, error: { code: "INVALID_REQUEST", message: "not allowed" } }
+      : validationResponse(),
+  );
+  const result = await create({
+    deviceFolder: { deviceId: "node-1", paths: ["~/repo", "~/blocked"] },
+  });
+  expect(result.ok).toBe(false);
+  expect(read()).toBeUndefined();
 });
 
 test("sessions.create reuses only the same canonical device folder", async () => {
@@ -105,7 +135,7 @@ test("sessions.create reuses only the same canonical device folder", async () =>
   const omitted = await create({});
   expect(omitted.ok).toBe(false);
   invoke.mockResolvedValue(validationResponse("/home/example/other"));
-  const changed = await create({ deviceFolder: { ...folder, path: "/home/example/other" } });
+  const changed = await create({ deviceFolder: { ...folder, paths: ["/home/example/other"] } });
   expect(changed.ok).toBe(false);
   expect(read()?.deviceFolder).toEqual(canonicalFolder);
 });

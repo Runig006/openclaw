@@ -36,7 +36,7 @@ it.each([
       code: "EACCES",
     }),
     "EACCES: permission denied, scandir '/synthetic/workspace-main'",
-    "Your request couldn't be completed.",
+    "Your request couldn't be completed: EACCES: permission denied, scandir '/synthetic/workspace-main'",
   ],
 ] as const)(
   "appends failure copy and retains its diagnostic: %s",

@@ -162,6 +162,20 @@ describe("config schema", () => {
     }
   });
 
+  //Capri: Servers without dynamic registration need a pre-registered client ID and secret.
+  it("accepts MCP OAuth pre-registered client credentials", () => {
+    expect(() =>
+      OpenClawSchema.parse(
+        mcpConfig({
+          url: mcpUrl,
+          transport: "streamable-http",
+          auth: "oauth",
+          oauth: { clientId: "slack-client", clientSecret: "slack-secret" },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
   it("validates MCP OAuth credential identity", () => {
     for (const identity of ["shared", "per-requester"] as const) {
       expect(accepts(mcpConfig({ url: mcpUrl, auth: "oauth", oauth: { identity } }))).toBe(true);

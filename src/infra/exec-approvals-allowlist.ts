@@ -37,6 +37,7 @@ import {
   type ExecAuthorizationPlan,
 } from "./exec-authorization-plan.js";
 import { resolveExecutableRealPath } from "./exec-command-resolution.js";
+import { ROOT_BOUND_BINS, validateRootBoundArgv } from "./exec-root-bound.js";
 import {
   DEFAULT_SAFE_BINS,
   SAFE_BIN_PROFILES,
@@ -164,6 +165,40 @@ async function isSafeBinUsage(params: {
   return validateSafeBinArgv(argv, profile, { binName: execName });
 }
 
+//Capri: Same executable trust as safe bins, then the operands must stay inside the session folders.
+async function isRootBoundUsage(params: {
+  argv: string[];
+  resolution: ExecutableResolution | null;
+  roots?: readonly string[];
+  cwd?: string;
+  platform?: string | null;
+  trustedSafeBinDirs?: ReadonlySet<string>;
+}): Promise<boolean> {
+  if (!params.roots?.length || isWindowsPlatform(params.platform ?? process.platform)) {
+    return false;
+  }
+  const execName = normalizeOptionalLowercaseString(params.resolution?.executableName);
+  if (!execName || !(ROOT_BOUND_BINS as readonly string[]).includes(execName)) {
+    return false;
+  }
+  const trustPath = await resolveExecutableTrustPath(params.resolution);
+  if (
+    !trustPath ||
+    !(await isTrustedSafeBinPath({
+      resolvedPath: trustPath,
+      trustedDirs: params.trustedSafeBinDirs,
+    }))
+  ) {
+    return false;
+  }
+  return validateRootBoundArgv({
+    bin: execName,
+    args: params.argv.slice(1),
+    cwd: params.cwd,
+    roots: params.roots,
+  });
+}
+
 export type ExecAllowlistEvaluation = {
   allowlistSatisfied: boolean;
   allowlistMatches: ExecAllowlistEntry[];
@@ -174,6 +209,8 @@ export type ExecAllowlistEvaluation = {
 export type ExecSegmentSatisfiedBy =
   | "allowlist"
   | "safeBins"
+  //Capri: every file operand stays inside the session folders.
+  | "rootBound"
   | "inlineChain"
   | "safeBuiltins"
   | "skills"
@@ -193,6 +230,8 @@ type ExecAllowlistContext = {
   skillBins?: readonly SkillBinTrustEntry[];
   autoAllowSkills?: boolean;
   allowShellBuiltins?: boolean;
+  //Capri: Session folders; profiled commands confined to them need no approval.
+  workspaceRoots?: readonly string[];
 };
 
 function normalizeSkillBinResolvedPath(value: string | undefined): string | null {
@@ -568,6 +607,18 @@ async function resolveSegmentSatisfaction(params: {
   });
   if (safe) {
     return "safeBins";
+  }
+  if (
+    await isRootBoundUsage({
+      argv: params.effectiveArgv,
+      resolution: resolveExecutionTargetResolution(params.segment.resolution),
+      roots: params.context.workspaceRoots,
+      cwd: params.context.cwd,
+      platform: params.context.platform,
+      trustedSafeBinDirs: params.context.trustedSafeBinDirs,
+    })
+  ) {
+    return "rootBound";
   }
   if (
     params.context.allowShellBuiltins === true &&

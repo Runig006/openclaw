@@ -34,6 +34,7 @@ import type {
   PendingDeliveryNoticeState,
   PendingFinalDeliveryState,
 } from "./pending-final-delivery-types.js";
+import type { SessionDeviceFolder } from "./session-device-folder-shape.js";
 import type {
   SessionCreatedActor,
   SessionActor,
@@ -368,8 +369,8 @@ type SessionEntryCore = SessionEntryProvenance &
     spawnedCwd?: string;
     /** Content-free fingerprints for checkout changes that predate this session generation. */
     sessionDiffBaseline?: SessionDiffBaseline;
-    /** Canonical existing directory owned by the user on a paired session host. */
-    deviceFolder?: { deviceId: string; path: string };
+    /** Canonical existing directories owned by the user on one paired session host. */
+    deviceFolder?: SessionDeviceFolder;
     /**
      * Managed worktree bound to this session; set with spawnedCwd at worktree
      * creation and cleared together when a plain New Chat detaches the checkout.

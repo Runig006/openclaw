@@ -12,7 +12,7 @@ const profileMove = move({ kind: "profile", profileId: "development" });
 const writer = ["operator.write"];
 const folder = {
   key: "agent:main:dashboard:folder",
-  deviceFolder: { deviceId: "device-1", path: "/srv/project" },
+  deviceFolder: { deviceId: "device-1", paths: ["/srv/project"] },
 };
 const placementCases = [
   ["writer device dispatch", "dispatch", { key, deviceId: "device-1" }, writer, true],

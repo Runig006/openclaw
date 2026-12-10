@@ -701,6 +701,9 @@ export function registerMcpCli(program: Command) {
     .option("--oauth-scope <scope>", "OAuth scope")
     .option("--oauth-redirect-url <url>", "OAuth redirect URL")
     .option("--oauth-client-metadata-url <url>", "OAuth client metadata URL")
+    //Capri: Pre-registered OAuth app credentials for servers without dynamic registration.
+    .option("--oauth-client-id <id>", "OAuth client ID")
+    .option("--oauth-client-secret <secret>", "OAuth client secret")
     .option("--include <csv>", "Comma-separated MCP tool names or '*' globs to expose")
     .option("--exclude <csv>", "Comma-separated MCP tool names or '*' globs to hide")
     .option("--timeout <seconds>", "Per-request timeout in seconds")
@@ -852,6 +855,9 @@ export function registerMcpCli(program: Command) {
     .option("--oauth-scope <scope>", "OAuth scope")
     .option("--oauth-redirect-url <url>", "OAuth redirect URL")
     .option("--oauth-client-metadata-url <url>", "OAuth client metadata URL")
+    //Capri: Pre-registered OAuth app credentials for servers without dynamic registration.
+    .option("--oauth-client-id <id>", "OAuth client ID")
+    .option("--oauth-client-secret <secret>", "OAuth client secret")
     .option("--ssl-verify <boolean>", "Verify HTTPS certificates: true or false")
     .option("--client-cert <path>", "HTTP mutual TLS client certificate path")
     .option("--client-key <path>", "HTTP mutual TLS client key path")

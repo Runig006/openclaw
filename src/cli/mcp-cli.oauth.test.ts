@@ -167,6 +167,25 @@ it("does not restore previous OAuth metadata after an explicit clear", async () 
   expect((await readServer()).oauth).toEqual({ scope: "docs.write" });
 });
 
+//Capri: Pre-registered OAuth app credentials are written from flags.
+it("writes pre-registered OAuth client credentials from flags", async () => {
+  await setServer("docs", { ...httpServer, auth: "oauth" });
+
+  await mcp(
+    "configure",
+    "docs",
+    "--oauth-client-id",
+    "slack-client",
+    "--oauth-client-secret",
+    "slack-secret",
+  );
+
+  // show --json redacts the secret, so only its presence is asserted here.
+  const oauth = (await readServer()).oauth;
+  expect(oauth).toMatchObject({ clientId: "slack-client" });
+  expect(oauth).toHaveProperty("clientSecret");
+});
+
 it.each(["login", "logout"] as const)(
   "rejects operator %s for per-requester OAuth",
   async (command) => {

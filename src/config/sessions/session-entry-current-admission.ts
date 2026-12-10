@@ -1,5 +1,6 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { SqliteWorkerAdmissionRequest } from "../../infra/sqlite-worker-operation-admission.js";
+import { readSessionDeviceFolder } from "./session-device-folder-shape.js";
 import type {
   SessionEntryCurrentCheck,
   SessionEntryCurrentFacts,
@@ -16,17 +17,12 @@ function decodeSessionEntryCurrentFacts(
   if (!isRecord(value) || typeof value.sessionId !== "string") {
     throw new Error("Session currency facts have an invalid entry identity");
   }
-  const folder = value.deviceFolder;
   let deviceFolder: SessionEntryCurrentFacts["deviceFolder"];
-  if (folder !== undefined) {
-    if (
-      !isRecord(folder) ||
-      typeof folder.deviceId !== "string" ||
-      typeof folder.path !== "string"
-    ) {
+  if (value.deviceFolder !== undefined) {
+    deviceFolder = readSessionDeviceFolder(value.deviceFolder);
+    if (!deviceFolder) {
       throw new Error("Session currency facts have an invalid device folder projection");
     }
-    deviceFolder = { deviceId: folder.deviceId, path: folder.path };
   }
   if (capability) {
     return {

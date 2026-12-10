@@ -7,12 +7,12 @@ import { WORKSPACE_DOWNLOAD_CHUNK_BYTES } from "../workspace-file-limits.js";
 import { readSessionFileDownloadWindow } from "./session-file-download.js";
 import type { createSessionFileReadAuthority } from "./session-file-read-authority.js";
 import { respondSessionFileNotFound, sessionFilesError } from "./session-files-errors.js";
+import type { SessionFilesWorkspaceAccess } from "./session-files-root.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
 import {
   downloadRepositoryArtifact,
   streamRepositoryArtifact,
 } from "./session-repository-artifacts.js";
-import type { resolveRepositoryWorkspaceAccess } from "./session-repository-workspace-access.js";
 import type { GatewayRequestHandlerOptions } from "./types.js";
 import type { LoadedSessionFiles } from "./workspace-files.js";
 
@@ -21,7 +21,7 @@ export async function respondSessionFileDownload(params: {
   options: GatewayRequestHandlerOptions;
   path: string;
   loaded: LoadedSessionFiles;
-  repository: Awaited<ReturnType<typeof resolveRepositoryWorkspaceAccess>>;
+  repository: SessionFilesWorkspaceAccess;
   hostRead: ReturnType<typeof createSessionFileReadAuthority>;
   assertSessionCurrent: () => void;
   release: () => void;

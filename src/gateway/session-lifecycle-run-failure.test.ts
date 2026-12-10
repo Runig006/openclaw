@@ -479,7 +479,7 @@ describe("durable pre-reply run failure", () => {
         {
           type: "custom_message",
           customType: "run-failed-before-reply",
-          content: "Your request couldn't be completed.",
+          content: expect.stringMatching(/^Your request couldn't be completed: /u),
           display: true,
           details: { runId, error },
         },
@@ -753,10 +753,13 @@ describe("durable pre-reply run failure", () => {
         await readSessionMessagesAsync(target, { mode: "full", reason: "failure diagnostic" }),
       );
       expect(visible.at(-1)).toMatchObject({
-        openclawRunError: { runId, summary: "Your request couldn't be completed." },
+        openclawRunError: {
+          runId,
+          summary: expect.stringMatching(/^Your request couldn't be completed: /u),
+        },
       });
       expect(visible.at(-1)).not.toHaveProperty("details.error");
-      expect(report?.content).toBe("Your request couldn't be completed.");
+      expect(report?.content).toMatch(/^Your request couldn't be completed: /u);
     });
   });
 

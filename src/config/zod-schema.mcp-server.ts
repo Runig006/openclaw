@@ -44,6 +44,9 @@ export const McpServerSchema = z
         scope: z.string().trim().min(1).optional(),
         redirectUrl: HttpUrlSchema.optional(),
         clientMetadataUrl: McpOAuthClientMetadataUrlSchema.optional(),
+        //Capri: Servers without dynamic registration (Slack, Asana V2) need a pre-registered OAuth app's client ID and secret.
+        clientId: z.string().trim().min(1).optional(),
+        clientSecret: z.string().trim().min(1).optional().register(sensitive),
       })
       .optional(),
     sslVerify: z.boolean().optional(),

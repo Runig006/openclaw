@@ -81,11 +81,12 @@ export class DraftPlaceState {
   readonly suggestedCloudProfile: DraftSuggestedCloudProfile;
   private agentIdValue = "";
   private folderValue = "";
-  private deviceFolderValue: string | null = null;
+  //Capri: Every folder of the session on the selected device; the first one is the working folder.
+  private deviceFolderValue: string[] | null = null;
 
   get deviceFolder(): SessionCreateParams["deviceFolder"] {
-    return this.deviceFolderValue !== null && this.deviceId
-      ? { deviceId: this.deviceId, path: this.deviceFolderValue }
+    return this.deviceFolderValue !== null && this.deviceFolderValue.length > 0 && this.deviceId
+      ? { deviceId: this.deviceId, paths: [...this.deviceFolderValue] }
       : undefined;
   }
 
@@ -104,9 +105,47 @@ export class DraftPlaceState {
   }
 
   selectDeviceFolder(path: string) {
+    this.selectDeviceFolders([path]);
+  }
+
+  selectDeviceFolders(paths: readonly string[]) {
+    if (paths.length === 0) {
+      return;
+    }
     selectDraftDeviceFolder(this.targetActions(), () => {
-      this.deviceFolderValue = path;
+      this.deviceFolderValue = [...paths];
     });
+  }
+
+  //Capri: A device project opens its device and all its folders as one device-folder session.
+  selectDeviceProject(projectId: string) {
+    const project = this.browser.projects.find(
+      (candidate) => candidate.id === projectId && candidate.source === "device",
+    );
+    if (!project?.deviceId || !project.paths?.length) {
+      return;
+    }
+    if (this.deviceId !== project.deviceId) {
+      this.selectDevice(project.deviceId);
+    }
+    if (this.deviceId === project.deviceId) {
+      this.selectDeviceFolders(project.paths);
+    }
+  }
+
+  /** The device project whose device and folders match the current selection, if any. */
+  get selectedDeviceProjectId(): string | undefined {
+    const folder = this.deviceFolder;
+    if (!folder) {
+      return undefined;
+    }
+    return this.browser.projects.find(
+      (project) =>
+        project.source === "device" &&
+        project.deviceId === folder.deviceId &&
+        project.paths?.length === folder.paths.length &&
+        project.paths.every((entry, index) => entry === folder.paths[index]),
+    )?.id;
   }
 
   readonly cloudMachines = new DraftCloudMachineState();
@@ -376,7 +415,10 @@ export class DraftPlaceState {
 
   folderSubmissionBlocked(): boolean {
     if (this.deviceFolder) {
-      return !this.deviceFolderAvailable || !isAbsolutePath(this.deviceFolder.path.trim());
+      return (
+        !this.deviceFolderAvailable ||
+        this.deviceFolder.paths.some((folder) => !isAbsolutePath(folder.trim()))
+      );
     }
     if (this.hostedEnvironment || this.freshWorkspace) {
       return false;
@@ -510,7 +552,9 @@ export class DraftPlaceState {
     this.selection.cloudProfileId = params.profileId;
     this.cloudMachines.applyPending(params.profileId, params.machineClass, params.os);
     this.folderValue = params.cwd ?? "";
-    this.deviceFolderValue = params.deviceFolder?.path ?? null;
+    this.deviceFolderValue = params.deviceFolder?.paths.length
+      ? [...params.deviceFolder.paths]
+      : null;
     this.selection.freshWorkspace = params.worktreeSource === "empty";
     if (this.selection.freshWorkspace) {
       this.browser.clearProjectSelection();

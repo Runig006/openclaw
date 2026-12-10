@@ -203,6 +203,8 @@ type CoreCodingToolsOptions = {
   recordToolPrepStage?: (name: string) => void;
   //Capri: When set, guarded host file tools ask before leaving the containment root.
   outsideRootApproval?: OutsideRootApproval;
+  //Capri: Other folders of a multi-folder session; host file tools treat them as part of the workspace.
+  additionalWorkspaceRoots?: readonly string[];
 };
 
 /** Materialize only the core file and shell families selected by the runtime owner. */
@@ -222,7 +224,10 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
   const skillReadResources = options.skillReadResources ?? options.skillsSnapshot?.resolvedSkills;
   const skillReadRoots = sandboxRoot ? undefined : resolveSkillReadRoots(skillReadResources);
   const attachmentReadRoot = !sandboxRoot ? options.attachmentReadRoot : undefined;
+  //Capri: Session folders beyond the first; host-only, never inside a sandbox.
+  const additionalWorkspaceRoots = sandboxRoot ? [] : [...(options.additionalWorkspaceRoots ?? [])];
   const hostReadRoots = [
+    ...additionalWorkspaceRoots,
     ...(skillReadRoots ?? []),
     ...(attachmentReadRoot ? [attachmentReadRoot] : []),
   ];
@@ -273,6 +278,9 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
                 normalizeGuardedPathParams: true,
               }
             : {
+                ...(additionalWorkspaceRoots.length > 0
+                  ? { additionalRoots: additionalWorkspaceRoots }
+                  : {}),
                 resolutionCwd: options.codingRoot,
                 containmentSource: options.applyPatchContainmentSource,
                 normalizeGuardedPathParams: true,
@@ -312,7 +320,7 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
       //Capri: The default local listing serves approved paths outside the root.
       const guardedLs = guardWorkspaceTool(
         ls,
-        options.outsideRootApproval && !sandbox
+        (options.outsideRootApproval || additionalWorkspaceRoots.length > 0) && !sandbox
           ? createLsTool(options.codingRoot, {
               modelBudget: resolveToolResultBudget(options.modelContextWindowTokens),
             })
@@ -400,9 +408,10 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
       for (const createTool of [createHostWorkspaceEditTool, createHostWorkspaceWriteTool]) {
         const tool = createTool(options.codingRoot, options);
         //Capri: Same tool without the internal workspace boundary, used only for approved paths.
-        const outsideRootTool = options.outsideRootApproval
-          ? createTool(options.codingRoot, { ...options, workspaceOnly: false })
-          : undefined;
+        const outsideRootTool =
+          options.outsideRootApproval || additionalWorkspaceRoots.length > 0
+            ? createTool(options.codingRoot, { ...options, workspaceOnly: false })
+            : undefined;
         base.push(guardWorkspaceTool(tool, outsideRootTool));
       }
     }
@@ -453,6 +462,10 @@ export function createCoreCodingTools(options: CoreCodingToolsOptions): AnyAgent
       createLazyExecTool({
         ...options.execDefaults,
         scratchRoot: options.containmentRoot,
+        //Capri: Folder-bounded sessions let profiled file commands run inside their folders.
+        ...(options.workspaceOnly && !sandbox
+          ? { workspaceRoots: [options.containmentRoot, ...additionalWorkspaceRoots] }
+          : {}),
         ...(sandbox?.required ? { sandboxRequired: true } : {}),
         cwd: options.codingRoot,
         sandbox: sandbox

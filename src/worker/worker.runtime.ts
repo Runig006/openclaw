@@ -6,6 +6,10 @@ import { WORKER_GATEWAY_TOOLS_PROTOCOL_FEATURE } from "../../packages/gateway-pr
 import { WORKER_TURN_ADMISSION_PROTOCOL_FEATURE } from "../../packages/gateway-protocol/src/schema/worker-turn-admission.js";
 import { waitForExecScope } from "../agents/bash-process-registry.js";
 import type { ComputerContextEpoch } from "../agents/tools/computer-tool.js";
+import {
+  seedWorkerExecAllowlist,
+  takeWorkerNodeExecAllowlist,
+} from "../infra/exec-node-allowlist-carrier.js";
 import { isPathInside } from "../infra/path-guards.js";
 import { registerSecretValueForRedaction } from "../logging/secret-redaction-registry.js";
 import { getProcessSupervisor } from "../process/supervisor/index.js";
@@ -62,6 +66,8 @@ export async function createWorkerRuntimeEnvironment(sessionId: string) {
   if (process.env.IDENTITY_HEADER) {
     registerSecretValueForRedaction(process.env.IDENTITY_HEADER);
   }
+  // Capture the node-carried allowlist before any command can inherit the environment.
+  const carriedAllowlist = takeWorkerNodeExecAllowlist();
   const stateDir = await mkdtemp(path.join(tmpdir(), "openclaw-worker-"));
   await chmod(stateDir, 0o700);
   const previousStateDir = process.env.OPENCLAW_STATE_DIR;
@@ -79,6 +85,9 @@ export async function createWorkerRuntimeEnvironment(sessionId: string) {
   });
   process.env.OPENCLAW_STATE_DIR = stateDir;
   process.env.OPENCLAW_CONFIG_PATH = path.join(stateDir, "openclaw.json");
+  //Capri: Seed the empty worker policy with the node's manual allowlist, so evaluation and
+  // pre-execution revalidation both read the same persisted entries.
+  seedWorkerExecAllowlist(carriedAllowlist);
   let closing: Promise<void> | undefined;
   return {
     stateDir,

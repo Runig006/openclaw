@@ -632,13 +632,10 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: data.body || "",
-    icon:
-      typeof data.icon === "string" &&
-      data.icon.length <= 2400 &&
-      /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.icon)
-        ? data.icon
-        : "./apple-touch-icon.png",
-    badge: "./favicon-32.png",
+    //Capri: Fixed 192px icon; the 32px avatar data URL looked pixelated.
+    icon: "./notification-icon.png",
+    //Capri: White silhouette badge; the colour favicon rendered as a blob on Android.
+    badge: "./notification-badge.png",
     tag: data.tag || "openclaw-notification",
     renotify: data.renotify === true,
     silent: false, // macOS otherwise defaults Web Push to silent.

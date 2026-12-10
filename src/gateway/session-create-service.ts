@@ -824,7 +824,9 @@ async function createGatewaySessionInScope(
                 pluginOwnerId: catalogPluginOwnerId,
               }
             : {}),
-          ...(params.deviceFolder ? { deviceFolder: { ...params.deviceFolder } } : {}),
+          ...(params.deviceFolder
+            ? { deviceFolder: { ...params.deviceFolder, paths: [...params.deviceFolder.paths] } }
+            : {}),
           ...(execNode ? { execHost: "node", execNode, ...(execCwd ? { execCwd } : {}) } : {}),
           ...(createdNewEntry &&
           params.armSessionDiffBaselineCapture &&

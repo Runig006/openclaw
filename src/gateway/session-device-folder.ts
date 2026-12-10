@@ -39,10 +39,14 @@ export function validateSessionDeviceFolderSelection(
       "sessions.create deviceFolder cannot be combined with worktree, cwd, project, repository, execNode, or catalog selections",
     );
   }
-  if (!params.deviceFolder.deviceId.trim() || !params.deviceFolder.path.trim()) {
+  if (
+    !params.deviceFolder.deviceId.trim() ||
+    params.deviceFolder.paths.length === 0 ||
+    params.deviceFolder.paths.some((folder) => !folder.trim())
+  ) {
     return errorShape(
       ErrorCodes.INVALID_REQUEST,
-      "sessions.create deviceFolder requires a device and path",
+      "sessions.create deviceFolder requires a device and at least one path",
     );
   }
   // The folder exists only after explicit dispatch; an inline turn would run before placement.
@@ -85,48 +89,59 @@ export async function prepareSessionDeviceFolder(params: {
     return transport.isCurrent(node) && node.workerHost.deviceFolders === true;
   };
   try {
-    const response = await transport.invoke({
-      node,
-      command: NODE_WORKER_WORKSPACE_EXEC_COMMAND,
-      params: {
-        // This read-only operation returns before the node opens any namespace-owned state.
-        gatewayNamespace: "device-folder-validation",
-        environmentId: `validate:${randomUUID()}`,
-        sessionId: "validation",
-        generation: 0,
-        deviceFolder: params.folder.path,
-        argv: [NODE_WORKSPACE_VALIDATE_DEVICE_FOLDER_COMMAND],
-      },
-      timeoutMs: 15_000,
-      signal: params.signal,
-      isDispatchAuthorized: isCurrent,
-    });
-    if (!isCurrent()) {
-      return err(
-        errorShape(
-          ErrorCodes.UNAVAILABLE,
-          "Selected device changed during folder validation; retry.",
-        ),
-      );
-    }
-    if (!response.ok) {
-      return err(
-        errorShape(
-          ErrorCodes.INVALID_REQUEST,
-          response.error?.message ?? "Selected device could not validate the existing folder.",
-        ),
-      );
-    }
-    const raw: unknown =
-      response.payload ?? (response.payloadJSON ? JSON.parse(response.payloadJSON) : undefined);
-    const result = parseNodeWorkerWorkspaceExecResult(raw);
-    if (!result || result.code !== 0 || result.termination !== "exit" || !result.workspaceDir) {
-      return err(
-        errorShape(ErrorCodes.INVALID_REQUEST, "Selected device rejected the existing folder."),
-      );
+    const paths: string[] = [];
+    for (const folder of params.folder.paths) {
+      const response = await transport.invoke({
+        node,
+        command: NODE_WORKER_WORKSPACE_EXEC_COMMAND,
+        params: {
+          // This read-only operation returns before the node opens any namespace-owned state.
+          gatewayNamespace: "device-folder-validation",
+          environmentId: `validate:${randomUUID()}`,
+          sessionId: "validation",
+          generation: 0,
+          deviceFolder: folder,
+          argv: [NODE_WORKSPACE_VALIDATE_DEVICE_FOLDER_COMMAND],
+        },
+        timeoutMs: 15_000,
+        signal: params.signal,
+        isDispatchAuthorized: isCurrent,
+      });
+      if (!isCurrent()) {
+        return err(
+          errorShape(
+            ErrorCodes.UNAVAILABLE,
+            "Selected device changed during folder validation; retry.",
+          ),
+        );
+      }
+      if (!response.ok) {
+        return err(
+          errorShape(
+            ErrorCodes.INVALID_REQUEST,
+            response.error?.message ??
+              `Selected device could not validate the existing folder: ${folder}`,
+          ),
+        );
+      }
+      const raw: unknown =
+        response.payload ?? (response.payloadJSON ? JSON.parse(response.payloadJSON) : undefined);
+      const result = parseNodeWorkerWorkspaceExecResult(raw);
+      if (!result || result.code !== 0 || result.termination !== "exit" || !result.workspaceDir) {
+        return err(
+          errorShape(
+            ErrorCodes.INVALID_REQUEST,
+            `Selected device rejected the existing folder: ${folder}`,
+          ),
+        );
+      }
+      // Canonical paths: two spellings of the same folder collapse into one root.
+      if (!paths.includes(result.workspaceDir)) {
+        paths.push(result.workspaceDir);
+      }
     }
     return ok({
-      deviceFolder: { deviceId, path: result.workspaceDir },
+      deviceFolder: { deviceId, paths },
       assertCurrent: () => {
         if (!transport.isCurrent(node) || node.workerHost.deviceFolders !== true) {
           throw new Error("Selected device changed after folder validation; reconnect and retry.");

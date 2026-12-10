@@ -13,6 +13,9 @@ export type McpServerControlOptions = {
   oauthScope?: string;
   oauthRedirectUrl?: string;
   oauthClientMetadataUrl?: string;
+  //Capri: Pre-registered OAuth app credentials for servers without dynamic registration.
+  oauthClientId?: string;
+  oauthClientSecret?: string;
   include?: string;
   exclude?: string;
   timeout?: string;
@@ -115,6 +118,9 @@ export function applyMcpHttpControls(
     ["scope", opts.oauthScope],
     ["redirectUrl", opts.oauthRedirectUrl],
     ["clientMetadataUrl", opts.oauthClientMetadataUrl],
+    //Capri: Pre-registered client ID and secret are written with the other OAuth fields.
+    ["clientId", opts.oauthClientId],
+    ["clientSecret", opts.oauthClientSecret],
   ] as const) {
     const value = input?.trim();
     if (value) {

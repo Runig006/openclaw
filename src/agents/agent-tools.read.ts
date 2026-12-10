@@ -487,6 +487,11 @@ export type OutsideRootApproval = {
   }) => Promise<boolean>;
 };
 
+function isPathWithinRoot(root: string, filePath: string): boolean {
+  const relative = path.relative(path.resolve(root), filePath);
+  return relative === "" || (relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative));
+}
+
 /** Wrap a file tool with workspace guards and optional container path mapping. */
 export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
   tool: AnyAgentTool<TDetails>,
@@ -529,6 +534,8 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
       let normalizedRecord: Record<string, unknown> | undefined;
       //Capri: Set when the operator approved at least one path outside the root.
       let approvedOutsideRoot = false;
+      //Capri: Set when a path was admitted by an additional root (another session folder).
+      let admittedByAdditionalRoot = false;
       for (const key of pathParamKeys) {
         const rawFilePath = record?.[key];
         if (typeof rawFilePath !== "string" || !rawFilePath.trim()) {
@@ -606,15 +613,28 @@ export function wrapToolWorkspaceRootGuardWithOptions<TDetails>(
           normalizedRecord[key] = outsidePath;
           continue;
         }
+        if (
+          sandboxResult &&
+          additionalRoots.length > 0 &&
+          !isPathWithinRoot(guardedRoot, sandboxResult.resolved) &&
+          additionalRoots.some((additionalRoot) =>
+            isPathWithinRoot(additionalRoot, sandboxResult!.resolved),
+          )
+        ) {
+          admittedByAdditionalRoot = true;
+        }
         if (options?.normalizeGuardedPathParams && record) {
           normalizedRecord ??= { ...record };
           normalizedRecord[key] =
             options.bridge && !legacyBridge ? guardPath : sandboxResult!.resolved;
         }
       }
-      //Capri: Approved out-of-root paths run on the tool without the internal workspace boundary.
+      //Capri: Approved out-of-root paths, and paths in another session folder, run on the tool
+      // without the internal workspace boundary; the guard above already admitted them.
       const target =
-        approvedOutsideRoot && options?.outsideRootTool ? options.outsideRootTool : tool;
+        (approvedOutsideRoot || admittedByAdditionalRoot) && options?.outsideRootTool
+          ? options.outsideRootTool
+          : tool;
       return target.execute(toolCallId, normalizedRecord ?? args, signal, onUpdate);
     },
   };

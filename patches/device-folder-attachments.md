@@ -7,6 +7,7 @@ Sessions on "Existing folder on device" (device-folder sessions, upstream PR #16
 - `src/gateway/server-methods/chat-send-attachments.ts` throws `DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED` ("Attachments are not supported in sessions that use an existing device folder") before parsing.
 - `src/gateway/worker-environments/worker-turn-media.ts` and `node-worker-workspace-actions.ts` refuse to stage them.
 - `src/worker/node-workspace-protocol.ts`, `assertNodeWorkspaceDeviceFolderCommand`, forbids any transfer for a device folder, on the Gateway and on the node.
+- `ui/src/pages/new-session/submit-gates.ts` blocks New session with "Existing device folders can’t receive attachments. Remove them, or choose another workspace." (`newSession.deviceFolderAttachmentsUnsupported`).
 
 The reason (PR #169722): OpenClaw must never write, sync, reset or delete anything in the user's folder, and attachments are staged into the session workspace by a transfer. The same PR keeps the worker HOME in private node storage, which is where this patch puts them.
 
@@ -27,6 +28,7 @@ Every change is marked `//Capri:`.
    - The device-folder refusal is removed.
    - Replayed history is still not restaged for device folders, as upstream does.
 6. `src/gateway/server-methods/chat-send-attachments.ts`: the ingress refusal is removed.
+7. `ui/src/pages/new-session/submit-gates.ts`: the New session gate is removed, and its `newSession.deviceFolderAttachmentsUnsupported` string in `ui/src/i18n/locales/en-new-session-setup.ts`. A device-folder session is a remote placement, so the page defers the first turn: `sessions.create` goes without message or attachments, and the first message with its attachments goes through `chat.send` (point 6).
 
 Images still reach the model inline as before. The file copy lives outside the session folder, so reading it with file tools raises the "Allow-External-Edit" approval card.
 
@@ -36,4 +38,5 @@ The node part is in the node-host, which is NOT delivered by the Gateway's worke
 
 - `grep -n "DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED" -r src`: refusals at ingress or in worker media mean upstream still blocks them.
 - `grep -n "input.transfer" src/worker/node-workspace-protocol.ts`: a blanket transfer ban for device folders means the node still refuses them.
+- `grep -n "deviceFolderAttachmentsUnsupported" ui/src/pages/new-session/submit-gates.ts`: a match means the New session page still blocks them.
 - Live test: in a session on an existing device folder, send a message with an image. The upstream error "Attachments are not supported in sessions that use an existing device folder" means the limitation is still there.

@@ -273,6 +273,8 @@ const AssignmentSchema = workerProtocolObject({
     .custom<SessionPermissionMode>((value) => Value.Check(SessionPermissionModeSchema, value))
     .optional(),
   workerContainmentRoot: WorkspacePath.optional(),
+  /** A device-folder session's other folders; the node validates each before launch. */
+  additionalWorkspaceRoots: z.array(WorkspacePath).min(1).max(64).optional(),
 }).refine(
   (value) =>
     value.operationalRunInstance.runId === value.runId &&

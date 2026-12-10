@@ -311,7 +311,7 @@ describe("createChatSendDispatchErrorLifecycle", () => {
             );
             expect(notices).toEqual([
               expect.objectContaining({
-                content: "Your request couldn't be completed.",
+                content: expect.stringMatching(/^Your request couldn't be completed: /u),
                 details: {
                   runId,
                   error: diagnostic,

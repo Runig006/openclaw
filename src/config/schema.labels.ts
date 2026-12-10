@@ -477,6 +477,9 @@ export const FIELD_LABELS: Record<string, string> = {
   "mcp.servers.*.oauth.scope": "MCP OAuth Scope",
   "mcp.servers.*.oauth.redirectUrl": "MCP OAuth Redirect URL",
   "mcp.servers.*.oauth.clientMetadataUrl": "MCP OAuth Client Metadata URL",
+  //Capri: Labels for the pre-registered OAuth app credentials.
+  "mcp.servers.*.oauth.clientId": "MCP OAuth Client ID",
+  "mcp.servers.*.oauth.clientSecret": "MCP OAuth Client Secret",
   "mcp.servers.*.requestTimeoutMs": "MCP Request Timeout (ms)",
   "mcp.servers.*.connectionTimeoutMs": "MCP Connect Timeout (ms)",
   "mcp.servers.*.supportsParallelToolCalls": "MCP Parallel Tool Calls",

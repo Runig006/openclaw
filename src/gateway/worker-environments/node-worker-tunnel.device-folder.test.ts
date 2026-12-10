@@ -232,7 +232,8 @@ describe("device-folder tunnel", () => {
         isAuthorized: () => true,
         signal: new AbortController().signal,
       }),
-    ).rejects.toThrow("Attachment staging is not supported");
+      //Capri: Attachment staging passes the device-folder guards and reaches the transfer service.
+    ).rejects.toThrow("Unconfigured workspace transfer");
     await expect(handle.quiesceWorkspace(test.folder)).rejects.toThrow(
       "do not support workspace quiescence",
     );
@@ -244,6 +245,13 @@ describe("device-folder tunnel", () => {
         argv: ["reset"],
         transportRetry: "never",
         seed: { action: "apply", key: "a".repeat(64) },
+      }),
+    ).rejects.toThrow("cannot receive workspace transfers");
+    await expect(
+      handle.runWorkspaceCommand({
+        argv: ["upload"],
+        transportRetry: "never",
+        transfer: { direction: "upload", token: "t", manifestRef: "m" } as never,
       }),
     ).rejects.toThrow("cannot receive workspace transfers");
     expect(test.commands).toHaveLength(calls);

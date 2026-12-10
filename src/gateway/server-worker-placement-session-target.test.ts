@@ -355,7 +355,7 @@ test("resolves device folders without Git or the managed-worktree registry", () 
       updatedAt: 1,
       lifecycleRevision: "folder-generation",
       incognito: true,
-      deviceFolder: { deviceId: "paired-device", path: "/existing/non-git" },
+      deviceFolder: { deviceId: "paired-device", paths: ["/existing/non-git"] },
     });
     const findLiveByOwner = vi.fn(async () => undefined);
     using resolved = await fixture.select(
@@ -369,7 +369,7 @@ test("resolves device folders without Git or the managed-worktree registry", () 
     });
     expect(findLiveByOwner).not.toHaveBeenCalled();
     await patchSessionEntryCore({ ...identity, storePath: memory.owner.path }, () => ({
-      deviceFolder: { deviceId: "another-device", path: "/existing/non-git" },
+      deviceFolder: { deviceId: "another-device", paths: ["/existing/non-git"] },
     }));
     expect(() => resolved.assertCurrent()).toThrow("folder binding changed");
   }));

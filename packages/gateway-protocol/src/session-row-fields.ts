@@ -56,6 +56,8 @@ export const SESSION_DASHBOARD_ROW_FIELDS: ReadonlySet<string> = new Set([
   "worktreeState",
   "repository",
   "execNode",
+  //Capri: Device-folder sessions need their folder in summary rows so the sidebar can group them by project.
+  "deviceFolder",
 ]);
 
 /** Sidebar rendering, actions, and the receipts used by its managed list window. */

@@ -371,7 +371,7 @@ it("preserves parser values and last duplicate owner fields through native admis
     sessionId: "session-1",
     executionPolicy: {},
     lifecycleRevision: 42,
-    deviceFolder: { deviceId: "paired-host", path: "/home/example/project" },
+    deviceFolder: { deviceId: "paired-host", paths: ["/home/example/project"] },
     lifecycleRunId: null,
     activeWriterRunId: false,
     lastRunId: 23,

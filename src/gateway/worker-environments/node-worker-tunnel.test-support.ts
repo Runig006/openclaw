@@ -179,6 +179,7 @@ export function workspaceTransfer(
     prepareAttachments: unconfigured,
     prepareRepository: unconfigured,
     prepareSync: unconfigured,
+    prepareDeviceFolderAttachments: vi.fn(async () => {}),
     prepareUpload: unconfigured,
     takeUpload: unconfigured,
     discardUpload: unconfigured,

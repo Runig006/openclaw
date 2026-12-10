@@ -524,6 +524,31 @@ describe("worker session tool topology", () => {
     },
   );
 
+  it("creates a device-folder child in the parent's folder instead of a Gateway worktree", async () => {
+    setEntry(SOURCE.sessionKey, SOURCE.sessionId);
+    const deviceFolder = { deviceId: "device-1", paths: ["/home/alex/projects/no-git"] };
+    Object.assign(sessionEntries.get(SOURCE.sessionKey)!, { deviceFolder });
+
+    await spawn("spawn-device-folder-child", "work in the same folder");
+
+    const createParams = gatewayCreate.mock.calls[0]?.[0]?.params;
+    expect(createParams).toMatchObject({ deviceFolder });
+    expect(createParams).not.toHaveProperty("worktree");
+    expect(createParams).not.toHaveProperty("cwd");
+    expect(createParams?.deviceFolder).not.toBe(deviceFolder);
+    expect(spawnState.order).toEqual(["create", "dispatch", "send"]);
+    expect(dispatchChild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profileId: "cloud-profile",
+        executionMode: "worker-turn",
+        deviceId: "device-1",
+        devicePlacement: { requiredNodeCommands: [], consumesWorkerSlot: true },
+      }),
+      undefined,
+      expect.any(Function),
+    );
+  });
+
   it.each(["create", "dispatch", "send"] as const)(
     "recovers a lost child %s response without repeating committed effects",
     async (stage) => {

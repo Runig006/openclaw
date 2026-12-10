@@ -216,6 +216,25 @@ class NodeWorkerSupervisor {
           throw new Error("node worker supervisor is closed");
         }
         assertEnvironmentCurrent();
+        // Extra folders get the same node-local consent check as the working folder.
+        const additionalRoots = descriptor.assignment.additionalWorkspaceRoots;
+        if (additionalRoots?.length) {
+          if (
+            !workspace ||
+            this.workspace.validateDeviceFolder(binding.workspaceDir) !== binding.workspaceDir
+          ) {
+            throw new Error(
+              "INVALID_REQUEST: additional workspace roots require a device-folder session",
+            );
+          }
+          for (const root of additionalRoots) {
+            if (this.workspace.validateDeviceFolder(root) !== root) {
+              throw new Error(
+                "INVALID_REQUEST: additional workspace root must be its canonical device folder",
+              );
+            }
+          }
+        }
         const launchSignal: AbortSignal = admissionSignal;
         const homeDir: string | undefined = workspace?.homeDir;
         const assertWorkspaceCurrent: (() => void) | undefined = workspace?.assertCurrent;

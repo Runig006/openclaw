@@ -18,6 +18,8 @@ export type ProcessGatewayAllowlistParams = ExecHostCommandParams & {
   pty: boolean;
   safeBins: Set<string>;
   safeBinProfiles: Readonly<Record<string, SafeBinProfile>>;
+  //Capri: Session folders for root-bound commands.
+  workspaceRoots?: readonly string[];
   runId?: string;
   onApprovalReview?: (review: ExecToolApprovalReview) => void;
   scopeKey?: string;

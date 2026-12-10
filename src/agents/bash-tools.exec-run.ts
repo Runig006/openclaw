@@ -516,6 +516,9 @@ export function createExecTool(defaults?: ExecToolDefaults) {
             pty: params.pty === true && !sandbox,
             safeBins,
             safeBinProfiles,
+            ...(defaults?.workspaceRoots?.length
+              ? { workspaceRoots: defaults.workspaceRoots }
+              : {}),
             runId: defaults?.runId,
             onApprovalReview: (review) => (approvalReview = review),
             scopeKey: defaults?.scopeKey,

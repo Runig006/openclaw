@@ -295,7 +295,7 @@ it("omits saved prompts from usage inventory while preserving full transcript re
   const sessionId = "usage-inventory";
   const prompts = savedPrompts("unused usage snapshot α🦞".repeat(4096));
   const worktree = { id: "usage-worktree", branch: "main", repoRoot: "/repo" };
-  const deviceFolder = { deviceId: "device-one", path: "/home/example/project" };
+  const deviceFolder = { deviceId: "device-one", paths: ["/home/example/project"] };
   await upsertSessionEntryCore(scope, {
     ...sessionEntry(sessionId),
     ...prompts,
@@ -333,7 +333,7 @@ it("omits saved prompts from usage inventory while preserving full transcript re
     });
     expect(listed?.entry.worktree).not.toBe(full?.entry.worktree);
     listed!.entry.worktree!.branch = "changed by reader";
-    listed!.entry.deviceFolder!.path = "/mutated-copy";
+    listed!.entry.deviceFolder!.paths[0] = "/mutated-copy";
     expect(listSessionTranscriptInstances(scope, options)[0]?.entry).toEqual(
       expect.objectContaining({ worktree, deviceFolder }),
     );

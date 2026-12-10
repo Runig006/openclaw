@@ -181,9 +181,12 @@ export function createNodeWorkerTunnelManager(options: NodeWorkerTunnelManagerOp
       ...(command.process === undefined ? {} : { process: command.process }),
       ...(command.quiescence === undefined ? {} : { quiescence: command.quiescence }),
     };
+    //Capri: Attachment-only downloads are allowed, as on the node; they land in the session's private home.
+    const attachmentDownload =
+      input.transfer?.direction === "download" && input.transfer.attachments === true;
     if (
       input.deviceFolder !== undefined &&
-      (input.transfer || input.seed || input.resetWorkspace)
+      ((input.transfer && !attachmentDownload) || input.seed || input.resetWorkspace)
     ) {
       throw new Error("Device folders cannot receive workspace transfers, seeds, or resets");
     }

@@ -26,6 +26,12 @@ import { loadCombinedSessionStoreForGatewayCoreAsync } from "../../config/sessio
 import type { SessionEntry } from "../../config/sessions/types.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { isPathInside } from "../../infra/path-guards.js";
+import {
+  addDeviceProject,
+  listDeviceProjects,
+  removeDeviceProject,
+  resolveDeviceProject,
+} from "../../projects/device-projects.js";
 import { ProjectCloneError } from "../../projects/project-clone-runtime.js";
 import {
   materializeProjectClone,
@@ -56,10 +62,12 @@ import {
   authorizeOperatorScopesForMethod,
   authorizeOperatorScopesForRequiredScope,
 } from "../method-scopes.js";
+import { getNodeWorkerSupervisorTransport } from "../node-registry-private.js";
 import { authorizeGatewaySessionCreation, resolveCreatorSandbox } from "../operator-role-policy.js";
 import { filterProjectsForRequester, projectRequesterForClient } from "../project-access.js";
 import { searchRemoteProjects } from "../project-github-search.js";
 import { resolveOperatorSessionCreation } from "../session-creation-provenance.js";
+import { prepareSessionDeviceFolder } from "../session-device-folder.js";
 import { resolveSessionCreateAgentId } from "../session-request-agent.js";
 import {
   getSessionRowProjection,
@@ -253,11 +261,23 @@ export const projectsHandlers: GatewayRequestHandlers = {
       );
       // Read-safe identity describes only already discoverable projects. Host paths, origins,
       // folders, and observed checkouts remain write-scoped placement details.
+      //Capri: Device projects carry host paths, so only write-scoped callers can see or open them.
+      const deviceProjects = writable
+        ? (await listDeviceProjects()).map(
+            ({ id, displayName, deviceId, paths }): ProjectRecord => ({
+              id,
+              displayName,
+              source: "device",
+              deviceId,
+              paths,
+            }),
+          )
+        : [];
       respond(
         true,
         {
           projects: writable
-            ? projects
+            ? [...projects, ...deviceProjects]
             : projects.map(({ id, displayName, source, agentId, repositoryIdentity }) => {
                 const record: ProjectRecord = { id, displayName, source };
                 if (agentId) {
@@ -396,7 +416,44 @@ export const projectsHandlers: GatewayRequestHandlers = {
   "projects.register": defineValidatedGatewayHandler(
     "projects.register",
     validateProjectsRegisterParams,
-    async ({ params, respond }) => {
+    async ({ params, respond, context, signal }) => {
+      if ("deviceId" in params) {
+        //Capri: A device project is validated on its device, folder by folder, before it is stored.
+        const prepared = await prepareSessionDeviceFolder({
+          folder: { deviceId: params.deviceId, paths: params.paths },
+          transport: getNodeWorkerSupervisorTransport(context.nodeRegistry),
+          assertCurrent: () => undefined,
+          signal,
+        });
+        if (!prepared.ok) {
+          respond(false, undefined, prepared.error);
+          return;
+        }
+        const { deviceId, paths } = prepared.value.deviceFolder;
+        const takenIds = new Set(
+          (await listProjectRegistry(context.getRuntimeConfig())).map((project) => project.id),
+        );
+        const project = await addDeviceProject(
+          {
+            displayName: params.name?.trim() || path.basename(paths[0]!) || "project",
+            deviceId,
+            paths,
+          },
+          takenIds,
+        );
+        respond(
+          true,
+          {
+            id: project.id,
+            displayName: project.displayName,
+            source: "device",
+            deviceId: project.deviceId,
+            paths: project.paths,
+          } satisfies ProjectRecord,
+          undefined,
+        );
+        return;
+      }
       respond(
         true,
         sanitizeProjectRecord(
@@ -447,6 +504,11 @@ export const projectsHandlers: GatewayRequestHandlers = {
     validateProjectsSearchRemoteParams,
     async ({ params, respond, context, signal }) => {
       const cfg = context.getRuntimeConfig();
+      //Capri: No GitHub suggestions unless gateway.projects.remoteSearch is true.
+      if (cfg.gateway?.projects?.remoteSearch !== true) {
+        respond(true, { credential: "configured", projects: [] }, undefined);
+        return;
+      }
       const host = resolveConfiguredGitHubHost(cfg);
       const apiBaseUrl = resolveConfiguredGitHubApiBaseUrl(cfg);
       const assertCurrent = () => {
@@ -490,6 +552,22 @@ export const projectsHandlers: GatewayRequestHandlers = {
         errorShape(ErrorCodes.INVALID_REQUEST, `unknown project id: ${params.id}`),
       );
     };
+    //Capri: Device projects own no checkout; removing one only forgets its folders.
+    if (await resolveDeviceProject(params.id)) {
+      if (params.deleteCheckout) {
+        respond(
+          false,
+          undefined,
+          errorShape(
+            ErrorCodes.INVALID_REQUEST,
+            "Device projects have no Gateway checkout to delete; their folders stay on the device.",
+          ),
+        );
+        return;
+      }
+      respond(true, { removed: await removeDeviceProject(params.id) }, undefined);
+      return;
+    }
     const project = await resolveProjectRegistry(context.getRuntimeConfig(), params.id);
     if (!project || project.source === "workspace") {
       respondUnknownProject();

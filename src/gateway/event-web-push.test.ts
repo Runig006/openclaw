@@ -304,6 +304,28 @@ describe("event Web Push classification", () => {
     expect(payloadFor(privateTarget)).not.toHaveProperty("icon");
   });
 
+  //Capri: The agent identity name replaces OpenClaw in the title, never on private devices.
+  it("names the agent in the title outside the private level", async () => {
+    const identified = makeSubscription("identified");
+    const privateTarget = makeSubscription("private", null, { detailLevel: "private" });
+    setRecipients(identified, privateTarget);
+    const cfg: OpenClawConfig = { agents: { entries: { research: { identity: { name: "Capri" } } } } };
+
+    const delivery = createDelivery(() => cfg);
+    finishAgent(delivery, {}, researchContext);
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2), { timeout: 3_000 });
+    const payloadFor = (subscription: BoundWebPushSubscription) =>
+      mocks.send.mock.calls.find(([call]) => call.subscriptions[0] === subscription)?.[0].payload;
+    expect(payloadFor(identified)).toMatchObject({
+      title: "Capri ha terminado",
+      body: "Un agente ha terminado de responder.",
+    });
+    expect(payloadFor(privateTarget)).toMatchObject({
+      title: "OpenClaw ha terminado",
+      body: "Un agente ha terminado de responder.",
+    });
+  });
+
   it.each([
     { detail: "identified", label: "Deployment review", expected: "Deployment review" },
     { detail: "detailed", label: "Deployment review", expected: "Deployment review" },
@@ -330,11 +352,10 @@ describe("event Web Push classification", () => {
         { label: "Untrusted label", message: { content: "Synthetic message" } },
         { agentId: "research", sessionKeys: ["agent:research:thread.1"] },
       );
+      //Capri: Detailed devices now show the reply text instead of the fixed body.
+      const text = detail === "detailed" ? "Synthetic message" : "Un agente ha terminado de responder.";
       await expectPayload({
-        body:
-          expected === null
-            ? "An agent completed its response."
-            : `${expected}: An agent completed its response.`,
+        body: expected === null ? text : `${expected}: ${text}`,
       });
       if (detail === "private") {
         expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
@@ -363,7 +384,7 @@ describe("event Web Push classification", () => {
         { sessionKey: "agent:research:thread.1" },
         { agentId: "research", sessionKeys },
       );
-      await expectPayload({ body: "research: An agent completed its response." });
+      await expectPayload({ body: "research: Un agente ha terminado de responder." });
       expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
     },
   );
@@ -418,11 +439,11 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
       expectSend({
         payload: expect.objectContaining({
-          body: "Deployment review: An agent completed its response.",
+          body: "Deployment review: Un agente ha terminado de responder.",
         }),
       });
       expectSend({
-        payload: expect.objectContaining({ body: "An agent completed its response." }),
+        payload: expect.objectContaining({ body: "Un agente ha terminado de responder." }),
       });
       seedRow(query, { ...entry, updatedAt: 2, label: "Renamed session" });
       expect(projection.readCapabilityEntry(residentQuery)?.entry?.label).toBe("Renamed session");
@@ -430,7 +451,7 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(4));
       expectSend({
         payload: expect.objectContaining({
-          body: "Renamed session: An agent completed its response.",
+          body: "Renamed session: Un agente ha terminado de responder.",
         }),
       });
       seedRow(query, {
@@ -444,7 +465,7 @@ describe("event Web Push classification", () => {
       finishAgent(delivery, { runId: "run-3" }, scope);
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(6));
       expect(mocks.send.mock.calls[4]?.[0].payload.body).toBe(
-        "main: An agent completed its response.",
+        "main: Un agente ha terminado de responder.",
       );
     });
   });
@@ -465,7 +486,7 @@ describe("event Web Push classification", () => {
         sessionKeys: ["agent:research:thread.1"],
       },
     );
-    await expectPayload({ body: "An agent completed its response." });
+    await expectPayload({ body: "Un agente ha terminado de responder." });
     expect(getSessionRowProjection).not.toHaveBeenCalled();
   });
 
@@ -484,7 +505,7 @@ describe("event Web Push classification", () => {
       setCompletionSession();
       mocks.readCapabilityEntry.mockReturnValue(metadata);
       finishAgent(undefined, {}, { agentId: "research", sessionKeys: ["agent:research:thread.1"] });
-      await expectPayload({ body: "research: An agent completed its response." });
+      await expectPayload({ body: "research: Un agente ha terminado de responder." });
     },
   );
 
@@ -681,7 +702,48 @@ describe("event Web Push classification", () => {
     const subscription = makeSubscription("browser-device", null, { agentIds: [agentId] });
     setSubscriptions(subscription);
     finishAgent(undefined, { agentId });
-    await expectPayload({ body: "agent\\u{A}\\u{202E}: An agent completed its response." });
+    await expectPayload({ body: "agent\\u{A}\\u{202E}: Un agente ha terminado de responder." });
+  });
+
+  //Capri: Detailed devices get the cleaned reply; identified and private keep the fixed body.
+  it("shows the cleaned reply text only on detailed devices", async function () {
+    const identified = makeSubscription("identified");
+    const privateTarget = makeSubscription("private", null, { detailLevel: "private" });
+    const detailed = makeSubscription("detailed", null, { detailLevel: "detailed" });
+    setRecipients(identified, privateTarget, detailed);
+    const message = {
+      role: "assistant",
+      content: [{ type: "text", text: `Deploy\n\n  done\u202E ok\t${"x".repeat(200)}` }],
+    };
+    finishAgent(createDelivery(), { message }, researchContext);
+    await vi.waitFor(
+      function () {
+        expect(mocks.send).toHaveBeenCalledTimes(3);
+      },
+      { timeout: 3_000 },
+    );
+    function bodyFor(subscription: BoundWebPushSubscription) {
+      const sent = mocks.send.mock.calls.find(function ([call]) {
+        return call.subscriptions[0] === subscription;
+      });
+      return sent?.[0].payload.body;
+    }
+    // Newlines and runs of spaces collapse; the RTL override is escaped; the text stops at 150 chars.
+    const reply = `Deploy done\\u{202E} ok ${"x".repeat(127)}`;
+    expect(reply).toHaveLength(150);
+    expect(bodyFor(detailed)).toBe(`research: ${reply}`);
+    expect(bodyFor(identified)).toBe("research: Un agente ha terminado de responder.");
+    expect(bodyFor(privateTarget)).toBe("Un agente ha terminado de responder.");
+  });
+
+  //Capri: Without reply text, detailed devices keep the fixed body.
+  it.each([
+    undefined,
+    { role: "assistant", content: [{ type: "text", text: " \n\t " }] },
+  ])("falls back to the fixed body on detailed devices without reply text: %j", async function (message) {
+    setSubscriptions(makeSubscription("browser-device", null, { detailLevel: "detailed" }));
+    finishAgent(undefined, { message }, researchContext);
+    await expectPayload({ body: "research: Un agente ha terminado de responder." });
   });
 
   it("sends only failed cron terminal events", async () => {
@@ -694,7 +756,7 @@ describe("event Web Push classification", () => {
       status: "error",
       job: { name: "Nightly\u2028run" },
     });
-    await expectPayload({ body: "Nightly\\u{2028}run needs attention." });
+    await expectPayload({ body: "Nightly\\u{2028}run necesita atención." });
   });
 
   it("rereads subscriptions after transport preparation before sending", async () => {
@@ -968,11 +1030,11 @@ describe("event Web Push classification", () => {
         await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
         expectSend({
           payload: {
-            title: "OpenClaw mention",
+            title: "Te han mencionado",
             body:
               detailLevel === "private"
-                ? "Someone mentioned you in a conversation."
-                : "Al\\u{A}ice mentioned you in Review\\u{202E}.",
+                ? "Alguien te ha mencionado en una conversación."
+                : "Al\\u{A}ice te ha mencionado en Review\\u{202E}.",
             tag: expect.stringMatching(/^openclaw-mention-[\w-]{43}$/u),
             renotify: false,
             url: "chat/research/thread%2E1#gatewayUrl=wss%3A%2F%2Fgateway.example.test%2Foperator",
